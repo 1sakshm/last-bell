@@ -1,5 +1,5 @@
 import './style.css';
-import { CornermanUI } from './CornermanUI';
+import { LastBellUI } from './LastBellUI';
 import type { UIHandle, UIHooks } from './types';
 
 /**
@@ -7,8 +7,7 @@ import type { UIHandle, UIHooks } from './types';
  * commands into the real FightGame instance, never simulated UI-only actions.
  */
 export function mountUI(root: HTMLElement, hooks: UIHooks): UIHandle {
-  return new CornermanUI(root, hooks);
+  return new LastBellUI(root, hooks);
 }
 
-export { MONETIZATION } from './types';
 export type { UIControl, UIHandle, UIHooks, UISettings } from './types';

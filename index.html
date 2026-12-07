@@ -2,10 +2,22 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#090b10" />
-    <meta name="description" content="Cornerman: a fast, tactical 3D boxing game." />
-    <title>Cornerman — 3D Boxing</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#06070b" />
+    <meta name="description" content="Last Bell: a cinematic 3D arcade boxing game. Six fighters, one belt. Read them, outwork them, be standing at the last bell." />
+    <meta property="og:title" content="Last Bell — 3D Boxing" />
+    <meta property="og:description" content="Six fighters stand between you and the belt. A cinematic 3D arcade boxing game in your browser." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%2306070b'/%3E%3Cpath d='M18 40c0-14 6-24 14-24s14 10 14 24l4 5H14z' fill='%23f1be4b'/%3E%3Ccircle cx='32' cy='50' r='5' fill='%23f1be4b'/%3E%3C/svg%3E" />
+    <title>Last Bell — 3D Boxing</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #06070b; overflow: hidden; }
+      .lb-boot { position: fixed; inset: 0; display: grid; place-content: center; gap: 22px; justify-items: center; color: #f4f0e6; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; background: radial-gradient(ellipse at 50% 40%, #151927, #050609 70%); }
+      .lb-boot-logo { display: flex; gap: .18em; font: 96px/.85 "Anton", Impact, sans-serif; }
+      .lb-boot-logo span:last-child { color: #f1be4b; }
+      .lb-boot-bar { width: min(360px, 70vw); height: 3px; background: #1b1e28; overflow: hidden; }
+      .lb-boot-bar i { display: block; height: 100%; background: #f1be4b; transform: scaleX(0); transform-origin: left; transition: transform .2s; }
+      .lb-boot p { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .3em; color: #9b988f; }
+    </style>
   </head>
   <body>
     <div id="app"></div>

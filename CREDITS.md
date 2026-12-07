@@ -1,15 +1,14 @@
 # Asset Credits
 
-All 26 bundled assets were downloaded from the original creators' distribution pages, Poly Pizza, Poly Haven, or OpenGameArt. No ripped, unauthorized, paid, hotlinked, or unlicensed assets are used.
+All 23 bundled assets were downloaded from the original creators' distribution pages, Poly Pizza, Poly Haven, or OpenGameArt. No ripped, unauthorized, paid, hotlinked, or unlicensed assets are used.
 
-The package contains **22 CC0 / public-domain assets and 4 CC-BY 3.0 assets**. The complete source set is approximately **9.5 MB**. The two Kenney characters are optional alternates; the primary animated fighters are KayKit models.
+The package contains **20 CC0 / public-domain assets and 3 CC-BY 3.0 assets**. The primary animated fighters are KayKit models; the Kenney character plays the referee. The ring, arena, crowd, lighting rig and scoreboard are generated procedurally in code.
 
 ## Required CC-BY 3.0 attribution
 
-The following four works are licensed under Creative Commons Attribution 3.0:
+The following three works are licensed under Creative Commons Attribution 3.0:
 https://creativecommons.org/licenses/by/3.0/
 
-- **Boxing ring** by **Ian MacGillivray**, via Poly Pizza (https://poly.pizza/m/5Qu-jk1CZby). License: CC-BY 3.0.
 - **Boxing Gloves** by **Zsky**, via Poly Pizza (https://poly.pizza/m/l2S6HNEpey). License: CC-BY 3.0.
 - **Punching bag** by **Zsky**, via Poly Pizza (https://poly.pizza/m/4VgbuuhY8j). License: CC-BY 3.0.
 - **Speed bag** by **Glen Rickey**, via Poly Pizza (https://poly.pizza/m/4LosPoo3rbc). License: CC-BY 3.0.
@@ -20,15 +19,12 @@ CC-BY 3.0 requires attribution to the creator, the source, the license, and indi
 
 | Asset | Local file | License | Attribution / changes |
 |---|---|---|---|
-| KayKit Barbarian | `models/boxer.glb` | CC0 | Kay Lousberg / KayKit Character Pack Adventures 1.0; unused clips pruned, runtime accessory hiding and normalization |
-| KayKit Knight | `models/opponent.glb` | CC0 | Kay Lousberg / KayKit Character Pack Adventures 1.0; unused clips pruned, runtime accessory hiding and normalization |
-| Kenney medium character | `models/boxer-kenney.glb` | CC0 | Animated Characters Protagonists; optional alternate |
-| Kenney large character | `models/opponent-kenney.glb` | CC0 | Animated Characters Protagonists; optional alternate |
-| Boxing ring | `models/ring.glb` | CC-BY 3.0 | Ian MacGillivray, via Poly Pizza; real canvas replaced with CC0 textured plane, normalized transform |
-| Boxing gloves | `models/boxing-gloves.glb` | CC-BY 3.0 | Zsky, via Poly Pizza; multi-mesh gloves attached to both animated hand-slot bones |
+| KayKit Barbarian | `models/boxer.glb` | CC0 | Kay Lousberg / KayKit Character Pack Adventures 1.0; unused clips pruned, runtime accessory hiding, normalization and procedural animation layering |
+| KayKit Knight | `models/opponent.glb` | CC0 | Kay Lousberg / KayKit Character Pack Adventures 1.0; unused clips pruned, runtime accessory hiding, per-opponent tint and scale |
+| Kenney medium character | `models/boxer-kenney.glb` | CC0 | Animated Characters Protagonists; used as the referee |
+| Boxing gloves | `models/boxing-gloves.glb` | CC-BY 3.0 | Zsky, via Poly Pizza; multi-mesh gloves recoloured per fighter, given emissive telegraph glow, and attached to both animated hand-slot bones |
 | Punching bag | `models/punching-bag.glb` | CC-BY 3.0 | Zsky, via Poly Pizza; normalized as a venue prop |
 | Speed bag | `models/speed-bag.glb` | CC-BY 3.0 | Glen Rickey, via Poly Pizza; normalized as a venue prop |
-| Static male fighter | `models/fighter-static.glb` | CC0 | mastjie, via Poly Pizza; optional static/reference fighter |
 | Canvas diffuse | `textures/ring-floor-canvas-diffuse.jpg` | CC0 | Poly Haven Hessian 230 — colormass / Rico Cilliers; resized to 512² and JPEG encoded |
 | Canvas normal | `textures/ring-floor-canvas-normal.jpg` | CC0 | Poly Haven Hessian 230 — colormass / Rico Cilliers; resized to 512² and JPEG encoded |
 | Vinyl diffuse | `textures/canvas-vinyl-diffuse.jpg` | CC0 | Poly Haven Fabric Leather 01 — Rob Tuytel; JPEG encoded |
@@ -54,14 +50,10 @@ KayKit Barbarian and Knight by **Kay Lousberg / KayKit**, from Character Pack Ad
 - Pack and CC0 license: https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
 - Creator: https://kaylousberg.com
 
-Kenney alternate characters by **Kenney**, https://kenney.nl:
+Kenney referee character by **Kenney**, https://kenney.nl:
 
 - Animated Characters Protagonists: https://kenney.nl/assets/animated-characters-protagonists
 - The ZIP's License.txt explicitly states Creative Commons Zero (CC0).
-
-Static male fighter by **mastjie**, via Poly Pizza:
-
-- Model and CC0 dedication: https://poly.pizza/m/GorWw41SFf
 
 Poly Haven textures, https://polyhaven.com:
 
@@ -85,10 +77,17 @@ The item pages state CC0. Local edits consist of browser-compatible 128 kbps MP3
 
 - Primary fighters retain the 14 clips used by the game: idle, walk, run, jab, cross, hook, block, left/right dodge, two hit reactions, two deaths, and cheer. Unused animation tracks were removed losslessly.
 - Weapon, hat, and cape accessory nodes are hidden at render time where present. Character mesh materials are retained.
-- Ring alignment uses measured source bounds. Its canvas is 0.72 source units above the base; the real posts are scaled to 2.6 game units. The visible canvas uses the CC0 diffuse and normal maps above.
+- The ring is built procedurally; its canvas uses the CC0 diffuse and normal maps above under a generated centre-ring print.
 - Each glove comprises multiple meshes. All pieces share a transform and are attached to Three.js's sanitized `handslotl` / `handslotr` bones so animation drives them.
-- Missing optional assets fall back independently. Missing fighter models use articulated primitive fighters; missing gloves, props, or ring use procedural equivalents; missing audio remains silent without stopping the fight.
+- Missing optional assets fall back independently. Missing fighter models use primitive fighters; missing gloves use procedural gloves; missing props are omitted; missing audio remains silent without stopping the fight.
 - Audio begins only after user interaction. Music can be disabled independently, and the sound setting controls master mute.
+
+## Fonts
+
+- **Anton** by Vernon Adams: https://fonts.google.com/specimen/Anton
+- **Barlow Condensed** by Jeremy Tribby: https://fonts.google.com/specimen/Barlow+Condensed
+
+Both are licensed under the SIL Open Font License 1.1 (https://openfontlicense.org) and are self-hosted, unmodified, as Latin-subset WOFF2 files in `public/fonts/`.
 
 ## CC0 1.0 Universal
 
@@ -99,9 +98,9 @@ To the extent possible under law, the person who associated CC0 with a work has 
 
 ## CC-BY 3.0 Unported
 
-The four identified models by Ian MacGillivray, Zsky, and Glen Rickey are used under Creative Commons Attribution 3.0 Unported:
+The three identified models by Zsky and Glen Rickey are used under Creative Commons Attribution 3.0 Unported:
 https://creativecommons.org/licenses/by/3.0/legalcode
 
 You are free to share and adapt those works, including commercially, provided you give appropriate credit, provide a link to the license, and indicate changes. No additional restrictions may be applied that legally prevent others from exercising the license permissions. The full license, including its warranties and limitations, is available at the URL above.
 
-No creator is stated or implied to endorse Cornerman, this integration, or its modifications.
+No creator is stated or implied to endorse Last Bell, this integration, or its modifications.

@@ -1,144 +1,162 @@
-import { loadAssets, SoundBank, type AssetBundle } from './assets';
+import './fonts.css';
+import { loadAssets, type AssetBundle } from './assets';
+import { SoundBank } from './audio/Sound';
 import { FightGame } from './game/Game';
 import { InputController } from './game/Input';
 import { BoxingRenderer } from './game/Renderer';
-import { FallbackUI } from './game/FallbackUI';
-import type { AttackKind, Difficulty, FightState, GameEvent } from './game/types';
-import type { UIControl, UIHandle, UISettings } from './ui/types';
-
-interface ActiveUI {
-  readonly viewport: HTMLElement;
-  update(state: Readonly<FightState>): void;
-  handleEvent(event: GameEvent): void;
-  setReady(ready: boolean): void;
-  confirm(): void;
-}
+import type { AttackKind, FighterCommand } from './game/types';
+import type { UIControl, UISettings } from './ui/types';
 
 const rootElement = document.querySelector<HTMLElement>('#app');
 if (!rootElement) throw new Error('Missing #app root');
 const root: HTMLElement = rootElement;
-root.innerHTML = '<div style="height:100%;display:grid;place-items:center;background:#090d13;color:#f1be4b;font:700 12px system-ui;letter-spacing:.16em"><div><strong style="font:64px Impact,sans-serif">CORNERMAN</strong><p id="load-progress">PREPARING THE RING…</p></div></div>';
+root.innerHTML = `
+  <div class="lb-boot">
+    <div class="lb-boot-logo"><span>LAST</span><span>BELL</span></div>
+    <div class="lb-boot-bar"><i id="load-fill"></i></div>
+    <p id="load-progress">WARMING UP…</p>
+  </div>`;
 
 async function boot(): Promise<void> {
-  const uiModule = import('./ui').catch((error: unknown) => {
-    console.warn('[ui] Full interface unavailable; using FallbackUI', error);
-    return null;
-  });
+  const uiModule = import('./ui');
+  const fonts = Promise.race([
+    Promise.all([document.fonts.load('64px "Anton"'), document.fonts.load('600 16px "Barlow Condensed"')]),
+    new Promise((resolve) => setTimeout(resolve, 2500)),
+  ]).catch(() => undefined);
   const assets = await loadAssets((fraction, label) => {
-    const progress = document.querySelector<HTMLElement>('#load-progress');
-    if (progress) progress.textContent = `${Math.round(fraction * 100)}% · ${label}`;
+    const fill = document.querySelector<HTMLElement>('#load-fill');
+    const text = document.querySelector<HTMLElement>('#load-progress');
+    if (fill) fill.style.transform = `scaleX(${fraction})`;
+    if (text) text.textContent = `${Math.round(fraction * 100)}% · ${label.replace(/^\w+\./, '').toUpperCase()}`;
   });
+  await fonts;
+  const { mountUI } = await uiModule;
+
   const game = new FightGame();
-  const sound = new SoundBank(assets);
+  const sound = new SoundBank(assets.audio);
   let renderer: BoxingRenderer | undefined;
-  let input: InputController;
-  let currentSettings: UISettings = {
-    sound: true, music: true, cameraShake: true, reducedMotion: false,
-    touchControls: false, volume: 0.55, quality: 'high',
-  };
+  let settings: UISettings | undefined;
   const held = new Set<UIControl>();
-  let touchAttack: { kind: AttackKind; zone: 'head' | 'body' } | undefined;
+  let touchAttack: { kind: AttackKind; power: boolean } | undefined;
   let touchDodge: -1 | 1 | undefined;
+  let touchMash = false;
+  let audioUnlocked = false;
 
-  const applySettings = (settings: Readonly<UISettings>) => {
-    currentSettings = { ...settings };
-    sound.setMuted(!settings.sound);
-    sound.setVolume(settings.volume);
-    renderer?.setOptions(settings);
-    if (!settings.music) sound.stopLoop('music');
-    else if (game.state.phase !== 'ready') sound.startLoop('music');
-  };
-  const start = (difficulty: Difficulty) => {
-    held.clear();
-    touchAttack = undefined;
-    touchDodge = undefined;
-    game.start(difficulty);
-    sound.startLoop('crowd');
-    sound.startLoop('ambience');
-    if (currentSettings.music) sound.startLoop('music');
-  };
-  const control = (name: UIControl, active: boolean) => {
-    if (['forward', 'back', 'left', 'right', 'body', 'block'].includes(name)) {
-      if (active) held.add(name); else held.delete(name);
-      return;
+  const unlockAudio = () => {
+    sound.unlock();
+    if (!audioUnlocked) {
+      audioUnlocked = true;
+      sound.startLoop('crowd');
+      sound.startLoop('ambience');
+      if (settings?.music !== false) sound.startLoop('music');
     }
-    if (!active) return;
-    if (name === 'dodgeLeft' || name === 'dodgeRight') touchDodge = name === 'dodgeLeft' ? -1 : 1;
-    else if (name === 'jab' || name === 'cross' || name === 'hook') touchAttack = { kind: name, zone: held.has('body') ? 'body' : 'head' };
   };
-  const hooks = {
-    onStart: start,
-    onRematch: () => start(game.state.difficulty),
-    onPause: () => { held.clear(); game.togglePause(); },
-    onSettings: applySettings,
-    onControl: control,
+  window.addEventListener('pointerdown', unlockAudio, { once: false, passive: true });
+  window.addEventListener('keydown', unlockAudio, { passive: true });
+
+  const applySettings = (next: Readonly<UISettings>) => {
+    settings = { ...next };
+    sound.setMuted(!next.sound);
+    sound.setVolume(next.volume);
+    sound.setMusic(next.music);
+    if (next.music && audioUnlocked) sound.startLoop('music');
+    renderer?.setOptions(next);
   };
 
-  let ui: ActiveUI;
-  const module = await uiModule;
-  if (module) {
-    const fullUI: UIHandle = module.mountUI(root, hooks);
-    ui = fullUI;
-  } else {
-    const fallback = new FallbackUI(root, { start, rematch: () => game.rematch(), pause: () => game.togglePause() });
-    ui = {
-      viewport: fallback.viewport,
-      update: (state) => fallback.update(state),
-      handleEvent: (event) => fallback.handleEvent(event),
-      setReady: () => fallback.setLoaded(),
-      confirm: () => fallback.confirm(),
-    };
-  }
-  ui.setReady(true);
+  const ui = mountUI(root, {
+    onStart: (options) => {
+      held.clear();
+      input.clear();
+      unlockAudio();
+      game.start(options);
+      renderer?.setOpponent(options.opponent);
+    },
+    onRematch: () => { held.clear(); input.clear(); game.rematch(); },
+    onQuit: () => { held.clear(); game.quit(); },
+    onPause: () => { held.clear(); game.togglePause(); },
+    onSkipBreak: () => game.skipBreak(),
+    onSettings: applySettings,
+    onControl: (name, active) => {
+      if (['forward', 'back', 'left', 'right', 'body', 'block'].includes(name)) {
+        if (active) held.add(name); else held.delete(name);
+        if (name === 'block' && active) touchMash = true;
+        return;
+      }
+      if (!active) return;
+      if (name === 'dodgeLeft' || name === 'dodgeRight') touchDodge = name === 'dodgeLeft' ? -1 : 1;
+      else if (name === 'power') touchAttack = { kind: 'hook', power: true };
+      else touchAttack = { kind: name as AttackKind, power: false };
+      touchMash = true;
+    },
+    onPreview: (opponent) => renderer?.setOpponent(opponent),
+    onSound: (kind) => sound.ui(kind),
+    onActivity: unlockAudio,
+  });
+
   try {
     renderer = new BoxingRenderer(ui.viewport, assets);
-    renderer.setOptions(currentSettings);
+    renderer.setOptions(ui.settings);
     game.attachRenderer(renderer);
   } catch (error) {
-    console.error('[renderer] WebGL unavailable; continuing with UI and game loop', error);
-    ui.viewport.innerHTML = '<p style="padding:2rem;color:white">WebGL is unavailable. The fight simulation and menus still work, but this browser cannot draw the 3D ring.</p>';
+    console.error('[renderer] WebGL unavailable; continuing without 3D', error);
+    ui.viewport.innerHTML = '<p class="lb-nogl">WebGL is unavailable in this browser. The fight still runs, but the 3D ring cannot be drawn.</p>';
   }
-  input = new InputController(renderer?.domElement ?? ui.viewport, {
-    onPause: () => game.togglePause(),
-    onConfirm: () => ui.confirm(),
-  });
 
-  const combinedCommand = () => {
+  const input = new InputController(renderer?.domElement ?? ui.viewport, {
+    onPause: () => { if (game.state.phase !== 'ready' && game.state.phase !== 'over') game.togglePause(); },
+    onMenu: (menu) => ui.menuInput(menu),
+    onActivity: unlockAudio,
+  });
+  ui.setReady(true);
+
+  const combinedCommand = (): FighterCommand => {
     const keyboard = input.getCommand();
-    const attack = touchAttack;
-    const command = {
+    const body = held.has('body');
+    const attack = keyboard.attack ?? touchAttack?.kind;
+    const command: FighterCommand = {
       forward: Math.max(-1, Math.min(1, (keyboard.forward ?? 0) + Number(held.has('forward')) - Number(held.has('back')))),
       lateral: Math.max(-1, Math.min(1, (keyboard.lateral ?? 0) + Number(held.has('right')) - Number(held.has('left')))),
       block: Boolean(keyboard.block || held.has('block')),
-      attack: keyboard.attack ?? attack?.kind,
-      zone: keyboard.attack ? keyboard.zone : attack?.zone ?? (held.has('body') ? 'body' : keyboard.zone),
+      attack,
+      zone: keyboard.attack ? keyboard.zone : body ? 'body' : 'head',
+      power: keyboard.attack ? keyboard.power : touchAttack?.power,
       dodge: keyboard.dodge ?? touchDodge,
+      mash: Boolean(keyboard.mash || touchMash),
     };
     touchAttack = undefined;
     touchDodge = undefined;
+    touchMash = false;
     return command;
   };
-  const processEvents = () => {
+
+  let previous = performance.now();
+  const frame = (now: number) => {
+    const delta = Math.min(0.05, Math.max(0, (now - previous) / 1000));
+    previous = now;
+    input.pollGamepad(delta, ui.menuActive());
+    const command = combinedCommand();
+    if (!ui.menuActive() || game.state.phase === 'knockdown') game.commandPlayer(command);
+    else game.commandPlayer({});
+    game.update(delta);
     for (const event of game.drainEvents()) {
       renderer?.handleEvent(event);
       ui.handleEvent(event);
       sound.handle(event);
     }
-  };
-  let previous = performance.now();
-  const frame = (now: number) => {
-    const delta = Math.min(0.05, Math.max(0, (now - previous) / 1000));
-    previous = now;
-    game.commandPlayer(combinedCommand());
-    game.update(delta);
-    processEvents();
-    ui.update(game.state);
+    const phase = game.state.phase;
+    const fighting = phase === 'round' || phase === 'knockdown' || phase === 'intro';
+    sound.tick(game.state.paused ? 0 : delta, game.state.player.health, fighting && !game.state.paused);
+    sound.setMusicDuck(fighting);
+    ui.update(game.state, delta);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+
   window.addEventListener('blur', () => {
     held.clear();
-    if (game.state.phase !== 'ready' && game.state.phase !== 'over') game.togglePause(true);
+    input.clear();
+    const phase = game.state.phase;
+    if (phase === 'round' || phase === 'intro' || phase === 'knockdown') game.togglePause(true);
   });
   window.addEventListener('beforeunload', () => { input.dispose(); sound.dispose(); renderer?.dispose(); }, { once: true });
 
@@ -146,7 +164,7 @@ async function boot(): Promise<void> {
 }
 
 function exposeDiagnostics(game: FightGame, assets: AssetBundle, sound: SoundBank, renderer: () => BoxingRenderer | undefined): void {
-  (window as unknown as Record<string, unknown>).__cornerman = {
+  (window as unknown as Record<string, unknown>).__lastbell = {
     game, assets, sound,
     get renderer() { return renderer(); },
     get animations() { return renderer()?.getAnimationDiagnostics(); },
@@ -155,5 +173,10 @@ function exposeDiagnostics(game: FightGame, assets: AssetBundle, sound: SoundBan
 
 void boot().catch((error: unknown) => {
   console.error('[boot] failed', error);
-  root.innerHTML = `<div style="padding:3rem;color:white"><h1>Unable to enter the ring</h1><p>${error instanceof Error ? error.message : 'Unknown startup error'}</p><button onclick="location.reload()">Retry</button></div>`;
+  const message = document.createElement('div');
+  message.className = 'lb-fatal';
+  message.innerHTML = '<h1>Unable to enter the ring</h1><p></p><button>Retry</button>';
+  message.querySelector('p')!.textContent = error instanceof Error ? error.message : 'Unknown startup error';
+  message.querySelector('button')!.addEventListener('click', () => location.reload());
+  root.replaceChildren(message);
 });

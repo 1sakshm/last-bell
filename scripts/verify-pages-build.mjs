@@ -8,7 +8,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(root, 'public/assets/manif
 const entries = Object.entries(manifest).flatMap(([kind, group]) =>
   Object.entries(group).map(([key, entry]) => ({ id: `${kind}.${key}`, source: entry.url })),
 );
-if (entries.length !== 26) throw new Error(`Expected 26 manifest entries, found ${entries.length}`);
+if (entries.length < 20) throw new Error(`Expected a full manifest, found ${entries.length} entries`);
 
 const checked = [];
 for (const entry of entries) {

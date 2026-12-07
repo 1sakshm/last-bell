@@ -1,7 +1,5 @@
-import type { Difficulty, FightState, GameEvent } from '../game/types';
-
-/** False keeps the launch build free of purchases, ads, and upgrade prompts. */
-export const MONETIZATION = false;
+import type { MenuInput } from '../game/Input';
+import type { FightOptions, FightState, GameEvent, OpponentId } from '../game/types';
 
 export interface UISettings {
   sound: boolean;
@@ -9,30 +7,39 @@ export interface UISettings {
   cameraShake: boolean;
   reducedMotion: boolean;
   touchControls: boolean;
+  hints: boolean;
   volume: number;
   quality: 'high' | 'performance';
+  roundSeconds: number;
 }
 
 export type UIControl =
   | 'forward' | 'back' | 'left' | 'right'
-  | 'jab' | 'cross' | 'hook' | 'body' | 'block'
+  | 'jab' | 'cross' | 'hook' | 'uppercut' | 'power' | 'body' | 'block'
   | 'dodgeLeft' | 'dodgeRight';
 
 export interface UIHooks {
-  onStart: (difficulty: Difficulty) => void;
+  onStart: (options: FightOptions) => void;
   onRematch: () => void;
+  onQuit: () => void;
   onPause: () => void;
+  onSkipBreak: () => void;
   onSettings: (settings: Readonly<UISettings>) => void;
   onControl: (control: UIControl, active: boolean) => void;
+  onPreview: (opponent: OpponentId) => void;
+  onSound: (kind: 'move' | 'select' | 'back') => void;
+  onActivity: () => void;
 }
 
-/** Returned by mountUI. The game pushes authoritative state; UI never mutates it. */
+/** Returned by mountUI. The game pushes authoritative state; the UI never mutates it. */
 export interface UIHandle {
   readonly viewport: HTMLElement;
   readonly settings: Readonly<UISettings>;
-  update: (state: Readonly<FightState>) => void;
+  update: (state: Readonly<FightState>, delta: number) => void;
   handleEvent: (event: GameEvent) => void;
+  /** True when a menu (not the fight) should receive navigation input. */
+  menuActive: () => boolean;
+  menuInput: (input: MenuInput) => void;
   setReady: (ready: boolean) => void;
-  confirm: () => void;
   dispose: () => void;
 }

@@ -1,77 +1,118 @@
+import { OpponentAI } from './ai';
 import { GAME_CONFIG, type GameConfig } from './config';
 import { clamp, distance, other, SeededRandom } from './math';
+import { getOpponent, TRAINING_DRILLS, type OpponentProfile } from './roster';
 import type {
-  AttackKind, Difficulty, FightResult, FightState, FighterCommand, FighterId,
-  FighterState, GameEvent, GameRenderer, RoundStats,
+  AttackKind, FightOptions, FightResult, FightState, FighterCommand, FighterId,
+  FighterState, GameEvent, GameRenderer, HitZone, RoundCard, RoundStats,
 } from './types';
 
-const emptyStats = (): RoundStats => ({ thrown: 0, landed: 0, blocked: 0, counters: 0, damage: 0, knockdowns: 0 });
+export const emptyStats = (): RoundStats => ({
+  thrown: 0, landed: 0, blocked: 0, counters: 0, powerLanded: 0, damage: 0, knockdowns: 0, parries: 0, slips: 0,
+});
+
+const START_Z = 2.2;
+const CORNERS: Record<FighterId, { x: number; z: number }> = {
+  player: { x: 3.55, z: 3.55 },
+  opponent: { x: -3.55, z: -3.55 },
+};
 
 export class FightGame {
   state: FightState;
+  profile: OpponentProfile;
   private renderer?: GameRenderer;
   private readonly random: SeededRandom;
+  private readonly ai: OpponentAI;
   private events: GameEvent[] = [];
   private accumulator = 0;
   private impactFreeze = 0;
   private slowMoRemaining = 0;
   private countElapsed = 0;
-  private knockedCanRise = false;
   private riseAt = 10;
   private playerCommand: FighterCommand = {};
-  private aiThink = 0;
-  private aiReaction = -1;
-  private aiForward = 0;
-  private aiLateral = 0;
-  private aiGuard = 0;
-  private aiPunish = false;
 
   constructor(renderer?: GameRenderer, private readonly config: GameConfig = GAME_CONFIG, seed?: number) {
     this.renderer = renderer;
     this.random = new SeededRandom(seed);
-    this.state = this.createState('contender');
+    this.profile = getOpponent('kid');
+    this.ai = new OpponentAI(this.profile.ai, this.random);
+    this.state = this.createState({ mode: 'quick', opponent: 'kid' });
   }
 
-  private createState(difficulty: Difficulty): FightState {
-    const player = this.createFighter('player', 'YOU', 2.1);
-    const opponent = this.createFighter('opponent', 'THE CHAMP', -2.1);
+  private createState(options: FightOptions): FightState {
+    const profile = getOpponent(options.opponent);
+    const training = options.mode === 'training';
     return {
-      phase: 'ready', paused: false, difficulty, round: 0, totalRounds: this.config.rounds,
-      timeRemaining: this.config.roundSeconds, breakRemaining: 0, count: 0, knockedDown: null,
-      player, opponent, scorecards: [], result: null, message: 'Choose your opponent',
+      phase: 'ready', paused: false, mode: options.mode, opponentId: profile.id,
+      round: 0,
+      totalRounds: training ? 1 : options.rounds ?? profile.rounds ?? this.config.rounds,
+      roundSeconds: training ? 0 : options.roundSeconds ?? this.config.roundSeconds,
+      timeRemaining: training ? 0 : options.roundSeconds ?? this.config.roundSeconds,
+      breakRemaining: 0, introRemaining: 0, count: 0, knockedDown: null, getUp: 0, canRise: false,
+      player: this.createFighter('player', 'YOU'),
+      opponent: this.createFighter('opponent', profile.nickname.toUpperCase()),
+      scorecards: [], result: null, message: '',
+      drills: training ? TRAINING_DRILLS.map((drill) => ({ ...drill, progress: 0 })) : [],
+      drillIndex: 0, trainingComplete: false, elapsed: 0, timeScale: 1,
     };
   }
 
-  private createFighter(id: FighterId, name: string, z: number): FighterState {
+  private createFighter(id: FighterId, name: string): FighterState {
     return {
-      id, name, position: { x: 0, z }, facing: id === 'player' ? Math.PI : 0,
-      health: this.config.fighter.maxHealth, stamina: this.config.fighter.maxStamina,
-      headDamage: 0, bodyDamage: 0, attack: null, blocking: false,
-      dodgeRemaining: 0, dodgeCooldown: 0, dodgeDirection: 0, stunRemaining: 0,
+      id, name, position: { x: 0, z: id === 'player' ? START_Z : -START_Z }, facing: id === 'player' ? Math.PI : 0,
+      health: this.config.fighter.maxHealth, recoverable: 0, stamina: this.config.fighter.maxStamina, momentum: 0,
+      headDamage: 0, bodyDamage: 0, attack: null, bufferedAttack: null, blocking: false, blockHeld: 0,
+      dodgeRemaining: 0, dodgeElapsed: 0, dodgeCooldown: 0, dodgeDirection: 0, stunRemaining: 0,
+      rockedRemaining: 0, recentDamage: 0, sinceHit: 10, counterWindow: 0,
       combo: 0, comboTimer: 0, knockdowns: 0, score: 0,
       roundStats: emptyStats(), totalStats: emptyStats(),
     };
   }
 
   attachRenderer(renderer: GameRenderer): void { this.renderer = renderer; }
-  get difficulty(): Difficulty { return this.state.difficulty; }
 
-  start(difficulty: Difficulty = this.state.difficulty): void {
-    this.state = this.createState(difficulty);
+  start(options: FightOptions): void {
+    this.profile = getOpponent(options.opponent);
+    this.state = this.createState(options);
+    this.ai.reset(this.profile.ai);
     this.events = [];
     this.accumulator = 0;
     this.impactFreeze = 0;
     this.slowMoRemaining = 0;
-    this.aiThink = 0;
-    this.aiReaction = -1;
-    this.startRound(1);
+    this.playerCommand = {};
+    this.startIntro(1);
   }
 
-  rematch(): void { this.start(this.state.difficulty); }
-  commandPlayer(command: FighterCommand): void { this.playerCommand = command; }
+  rematch(): void {
+    this.start({ mode: this.state.mode, opponent: this.state.opponentId, rounds: this.state.totalRounds, roundSeconds: this.state.roundSeconds || undefined });
+  }
+
+  /** Return to the title screen with an idle ring. */
+  quit(): void {
+    this.state = this.createState({ mode: 'quick', opponent: this.state.opponentId });
+    this.events = [];
+  }
+
+  commandPlayer(command: FighterCommand): void {
+    // One-shot inputs survive until the next fixed step consumes them.
+    this.playerCommand = {
+      ...command,
+      attack: command.attack ?? this.playerCommand.attack,
+      zone: command.attack ? command.zone : this.playerCommand.zone ?? command.zone,
+      power: command.attack ? command.power : this.playerCommand.power ?? command.power,
+      dodge: command.dodge ?? this.playerCommand.dodge,
+      mash: Boolean(command.mash || this.playerCommand.mash),
+    };
+  }
+
   togglePause(force?: boolean): void {
     if (this.state.phase !== 'ready' && this.state.phase !== 'over') this.state.paused = force ?? !this.state.paused;
   }
+
+  skipBreak(): void {
+    if (this.state.phase === 'break' && !this.state.paused) this.state.breakRemaining = Math.min(this.state.breakRemaining, 0.6);
+  }
+
   drainEvents(): GameEvent[] { return this.events.splice(0); }
 
   update(delta: number): void {
@@ -80,9 +121,11 @@ export class FightGame {
     if (this.state.paused || this.state.phase === 'ready' || this.state.phase === 'over') return;
     if (this.impactFreeze > 0) {
       this.impactFreeze -= rawDelta;
+      this.state.timeScale = 0.05;
       return;
     }
     const slowScale = this.slowMoRemaining > 0 ? this.config.count.slowMoScale : 1;
+    this.state.timeScale = slowScale;
     this.slowMoRemaining = Math.max(0, this.slowMoRemaining - rawDelta);
     this.accumulator = Math.min(0.25, this.accumulator + rawDelta * slowScale);
     while (this.accumulator >= this.config.fixedStep) {
@@ -92,46 +135,115 @@ export class FightGame {
     }
   }
 
+  private emit(event: GameEvent): void {
+    this.events.push(event);
+    if (this.state.mode === 'training') this.trackDrill(event);
+  }
+
   private step(dt: number): void {
-    if (this.state.phase === 'break') {
-      this.state.breakRemaining -= dt;
-      this.regenerate(this.state.player, dt, 2.5);
-      this.regenerate(this.state.opponent, dt, 2.5);
-      if (this.state.breakRemaining <= 0) this.startRound(this.state.round + 1);
-    } else if (this.state.phase === 'knockdown') {
-      this.stepCount(dt);
-    } else if (this.state.phase === 'round') {
-      this.stepRound(dt);
+    this.state.elapsed += dt;
+    switch (this.state.phase) {
+      case 'intro':
+        this.state.introRemaining -= dt;
+        this.idleFighter(this.state.player, dt);
+        this.idleFighter(this.state.opponent, dt);
+        if (this.state.introRemaining <= 0) this.startRound();
+        break;
+      case 'break':
+        this.state.breakRemaining -= dt;
+        this.walkToCorner(this.state.player, dt);
+        this.walkToCorner(this.state.opponent, dt);
+        if (this.state.breakRemaining <= 0) this.startIntro(this.state.round + 1);
+        break;
+      case 'knockdown':
+        this.stepCount(dt);
+        break;
+      case 'round':
+        this.stepRound(dt);
+        break;
+      default:
+        break;
+    }
+    if (this.state.phase !== 'round') {
+      // Punches pressed while the action is stopped never fire late.
+      this.playerCommand = { forward: this.playerCommand.forward, lateral: this.playerCommand.lateral, block: this.playerCommand.block };
+      this.state.player.bufferedAttack = null;
     }
   }
 
-  private startRound(round: number): void {
-    this.state.round = round;
-    this.state.phase = 'round';
-    this.state.timeRemaining = this.config.roundSeconds;
-    this.state.breakRemaining = 0;
-    this.state.count = 0;
-    this.state.knockedDown = null;
-    this.state.message = `Round ${round} — fight!`;
-    for (const [fighter, z] of [[this.state.player, 2.1], [this.state.opponent, -2.1]] as const) {
-      fighter.position = { x: 0, z };
+  private startIntro(round: number): void {
+    const s = this.state;
+    s.round = round;
+    s.phase = 'intro';
+    s.introRemaining = s.mode === 'training' ? 1.6 : round === 1 ? 4.4 : 2.4;
+    s.timeRemaining = s.roundSeconds;
+    s.count = 0;
+    s.knockedDown = null;
+    s.message = s.mode === 'training' ? 'Training camp' : round === s.totalRounds && round > 1 ? 'Final round' : `Round ${round}`;
+    for (const fighter of [s.player, s.opponent]) {
+      fighter.position = { x: 0, z: fighter.id === 'player' ? START_Z : -START_Z };
       fighter.facing = fighter.id === 'player' ? Math.PI : 0;
       fighter.stamina = this.config.fighter.maxStamina;
-      fighter.attack = null;
-      fighter.blocking = false;
-      fighter.dodgeRemaining = 0;
-      fighter.stunRemaining = 0;
+      this.resetAction(fighter);
+      fighter.rockedRemaining = 0;
+      fighter.recentDamage = 0;
       fighter.combo = 0;
       fighter.roundStats = emptyStats();
     }
-    this.events.push({ type: 'bell', round });
+    this.ai.interrupt();
+    this.emit({ type: 'intro', round });
+  }
+
+  private startRound(): void {
+    this.state.phase = 'round';
+    this.state.message = this.state.mode === 'training' ? this.state.drills[0]?.hint ?? '' : 'Fight!';
+    if (this.state.mode === 'training') this.prepareDrill();
+    this.emit({ type: 'bell', round: this.state.round });
+  }
+
+  private resetAction(fighter: FighterState): void {
+    fighter.attack = null;
+    fighter.bufferedAttack = null;
+    fighter.blocking = false;
+    fighter.blockHeld = 0;
+    fighter.dodgeRemaining = 0;
+    fighter.stunRemaining = 0;
+    fighter.counterWindow = 0;
+  }
+
+  private idleFighter(fighter: FighterState, dt: number): void {
+    this.resetAction(fighter);
+    this.face(fighter, this.state[other(fighter.id)]);
+    fighter.comboTimer = Math.max(0, fighter.comboTimer - dt);
+  }
+
+  private walkToCorner(fighter: FighterState, dt: number): void {
+    this.resetAction(fighter);
+    const corner = CORNERS[fighter.id];
+    const dx = corner.x - fighter.position.x;
+    const dz = corner.z - fighter.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.05) {
+      const step = Math.min(dist, 1.9 * dt);
+      fighter.position.x += (dx / dist) * step;
+      fighter.position.z += (dz / dist) * step;
+      fighter.facing = Math.atan2(dx, dz);
+    } else {
+      fighter.facing = Math.atan2(-corner.x, -corner.z);
+    }
+    this.regenerate(fighter, dt, 3);
   }
 
   private stepRound(dt: number): void {
     const { player, opponent } = this.state;
+    const training = this.state.mode === 'training';
     this.updateCommon(player, dt);
     this.updateCommon(opponent, dt);
-    const aiCommand = this.updateAI(dt);
+    const drill = training ? this.state.drills[this.state.drillIndex]?.id : undefined;
+    const aiCommand = this.ai.update(dt, opponent, player, {
+      training,
+      trainingAttacks: training && ['block', 'slip', 'parry', 'counter'].includes(drill ?? ''),
+    });
     this.applyCommand(player, this.playerCommand, dt);
     this.applyCommand(opponent, aiCommand, dt);
     this.moveFighter(player, opponent, this.playerCommand, dt);
@@ -139,80 +251,117 @@ export class FightGame {
     this.separateFighters();
     this.advanceAttack(player, opponent, dt);
     if (this.state.phase === 'round') this.advanceAttack(opponent, player, dt);
-    this.playerCommand = {
-      forward: this.playerCommand.forward,
-      lateral: this.playerCommand.lateral,
-      block: this.playerCommand.block,
-    };
+    this.playerCommand = { forward: this.playerCommand.forward, lateral: this.playerCommand.lateral, block: this.playerCommand.block };
     if (this.state.phase !== 'round') return;
+    if (training) {
+      for (const fighter of [player, opponent]) {
+        if (fighter.health < 45) fighter.health = Math.min(100, fighter.health + 30 * dt);
+      }
+      if (drill === 'move' && distance(player.position, opponent.position) < 2.0) this.progressDrill('move');
+      if (drill === 'haymaker' && player.momentum < 100 && !player.attack) player.momentum = 100;
+      return;
+    }
     this.state.timeRemaining = Math.max(0, this.state.timeRemaining - dt);
     if (this.state.timeRemaining <= 0) this.endRound();
   }
 
-  private stepCount(dt: number): void {
-    this.countElapsed += dt;
-    const count = Math.min(10, Math.floor(Math.max(0, this.countElapsed - this.config.count.firstCountDelay) / this.config.count.interval) + 1);
-    if (count > this.state.count && this.countElapsed >= this.config.count.firstCountDelay) {
-      this.state.count = count;
-      this.state.message = `${count}`;
-      this.events.push({ type: 'count', count });
-    }
-    const downed = this.state.knockedDown;
-    if (!downed) return;
-    if (this.knockedCanRise && this.state.count >= this.riseAt) {
-      const fighter = this.state[downed];
-      this.state.phase = 'round';
-      this.state.message = `${fighter.name} beats the count!`;
-      this.state.count = 0;
-      this.state.knockedDown = null;
-      fighter.stamina = Math.max(fighter.stamina, 35);
-      fighter.stunRemaining = 0.45;
-      this.events.push({ type: 'rise', fighter: downed, count: this.riseAt });
-    } else if (this.state.count >= 10) {
-      this.endFight(other(downed), 'KO', `${this.state[downed].name} could not beat the ten count`);
-    }
-  }
-
   private updateCommon(fighter: FighterState, dt: number): void {
+    const f = this.config.fighter;
     fighter.dodgeRemaining = Math.max(0, fighter.dodgeRemaining - dt);
+    if (fighter.dodgeRemaining > 0) fighter.dodgeElapsed += dt;
     fighter.dodgeCooldown = Math.max(0, fighter.dodgeCooldown - dt);
     fighter.stunRemaining = Math.max(0, fighter.stunRemaining - dt);
+    fighter.rockedRemaining = Math.max(0, fighter.rockedRemaining - dt);
+    fighter.counterWindow = Math.max(0, fighter.counterWindow - dt);
     fighter.comboTimer = Math.max(0, fighter.comboTimer - dt);
+    fighter.recentDamage = Math.max(0, fighter.recentDamage - dt * 9);
+    fighter.sinceHit += dt;
+    if (fighter.blocking) fighter.blockHeld += dt;
     if (fighter.comboTimer <= 0) fighter.combo = 0;
+    // A queued punch waits while the fighter is busy, then expires shortly after.
+    if (fighter.bufferedAttack && !fighter.attack && fighter.stunRemaining <= 0 && fighter.dodgeRemaining <= 0) {
+      fighter.bufferedAttack.ttl -= dt;
+      if (fighter.bufferedAttack.ttl <= 0) fighter.bufferedAttack = null;
+    }
+    // Recoverable damage returns slowly when you stay out of trouble.
+    if (fighter.sinceHit > f.recoverDelay && fighter.recoverable > 0) {
+      const heal = Math.min(fighter.recoverable, f.recoverRate * dt);
+      fighter.recoverable -= heal;
+      fighter.health = Math.min(f.maxHealth, fighter.health + heal);
+    }
     this.regenerate(fighter, dt);
   }
 
   private regenerate(fighter: FighterState, dt: number, multiplier = 1): void {
     if (fighter.attack || fighter.dodgeRemaining > 0) return;
-    const base = fighter.blocking ? this.config.fighter.blockStaminaRegen : this.config.fighter.staminaRegen;
-    const bodyPenalty = clamp(1 - fighter.bodyDamage / 180, 0.45, 1);
-    fighter.stamina = clamp(fighter.stamina + base * bodyPenalty * multiplier * dt, 0, this.config.fighter.maxStamina);
+    const f = this.config.fighter;
+    const base = fighter.blocking ? f.blockStaminaRegen : f.staminaRegen;
+    const bodyPenalty = clamp(1 - fighter.bodyDamage / 160, 0.45, 1);
+    const engine = fighter.id === 'opponent' ? this.profile.ai.engine : 1;
+    const rocked = fighter.rockedRemaining > 0 ? 0.5 : 1;
+    fighter.stamina = clamp(fighter.stamina + base * bodyPenalty * engine * rocked * multiplier * dt, 0, f.maxStamina);
   }
 
   private applyCommand(fighter: FighterState, command: FighterCommand, _dt: number): void {
-    if (fighter.stunRemaining > 0 || fighter.attack) {
-      fighter.blocking = false;
+    const f = this.config.fighter;
+    const busy = fighter.stunRemaining > 0 || fighter.attack !== null || fighter.dodgeRemaining > 0;
+    if (command.attack && busy) {
+      fighter.bufferedAttack = { kind: command.attack, zone: command.zone ?? 'head', power: Boolean(command.power), ttl: f.bufferSeconds };
+    }
+    if (busy) {
+      if (fighter.attack || fighter.stunRemaining > 0) { fighter.blocking = false; fighter.blockHeld = 0; }
       return;
     }
-    fighter.blocking = Boolean(command.block) && fighter.dodgeRemaining <= 0;
-    if (command.dodge !== undefined && fighter.dodgeCooldown <= 0 && fighter.stamina >= this.config.fighter.dodgeCost) {
-      fighter.dodgeRemaining = this.config.fighter.dodgeDuration;
-      fighter.dodgeCooldown = this.config.fighter.dodgeCooldown;
+    if (command.dodge !== undefined && fighter.dodgeCooldown <= 0 && fighter.stamina >= f.dodgeCost) {
+      fighter.dodgeRemaining = f.dodgeDuration;
+      fighter.dodgeElapsed = 0;
+      fighter.dodgeCooldown = f.dodgeDuration + f.dodgeCooldown;
       fighter.dodgeDirection = command.dodge;
-      fighter.stamina -= this.config.fighter.dodgeCost;
+      fighter.stamina -= f.dodgeCost;
       fighter.blocking = false;
+      fighter.blockHeld = 0;
+      fighter.bufferedAttack = null;
       return;
     }
-    if (command.attack && fighter.dodgeRemaining <= 0) {
-      const tuning = this.config.attacks[command.attack];
-      if (fighter.stamina < tuning.stamina * 0.45) return;
-      const staminaScale = 0.45 + 0.55 * fighter.stamina / this.config.fighter.maxStamina;
-      fighter.stamina = Math.max(0, fighter.stamina - tuning.stamina);
-      fighter.attack = { kind: command.attack, zone: command.zone ?? 'head', elapsed: 0, connected: false, staminaScale };
-      fighter.blocking = false;
-      this.addStat(fighter, 'thrown', 1);
-      this.events.push({ type: 'punch', fighter: fighter.id, kind: command.attack, zone: command.zone ?? 'head' });
+    const requested = command.attack
+      ? { kind: command.attack, zone: command.zone ?? 'head' as HitZone, power: Boolean(command.power) }
+      : fighter.bufferedAttack;
+    if (requested) {
+      fighter.bufferedAttack = null;
+      if (this.launchAttack(fighter, requested.kind, requested.zone, requested.power)) return;
     }
+    const wantBlock = Boolean(command.block);
+    if (wantBlock && !fighter.blocking) fighter.blockHeld = 0;
+    fighter.blocking = wantBlock;
+    if (!wantBlock) fighter.blockHeld = 0;
+  }
+
+  private launchAttack(fighter: FighterState, kind: AttackKind, zone: HitZone, requestedPower: boolean): boolean {
+    const f = this.config.fighter;
+    const tuning = this.config.attacks[kind];
+    const power = requestedPower && fighter.momentum >= 100;
+    if (requestedPower && !power) return false;
+    if (!power && fighter.stamina < tuning.stamina * 0.4) return false;
+    const staminaScale = power ? 1 : 0.5 + 0.5 * fighter.stamina / f.maxStamina;
+    if (power) fighter.momentum = 0;
+    else fighter.stamina = Math.max(0, fighter.stamina - tuning.stamina);
+    let startup: number = tuning.startup;
+    if (power) startup += f.powerStartup;
+    if (fighter.id === 'opponent' && (kind === 'hook' || kind === 'uppercut' || power)) startup += this.profile.ai.telegraph;
+    const finalZone: HitZone = kind === 'uppercut' ? 'head' : zone;
+    fighter.attack = {
+      kind, zone: finalZone, elapsed: 0, connected: false, staminaScale, power,
+      startup, active: tuning.active + (power ? 0.04 : 0), recovery: tuning.recovery + (power ? 0.15 : 0),
+    };
+    fighter.blocking = false;
+    fighter.blockHeld = 0;
+    this.addStat(fighter, 'thrown', 1);
+    this.emit({ type: 'punch', fighter: fighter.id, kind, zone: finalZone, power });
+    return true;
+  }
+
+  private face(fighter: FighterState, target: FighterState): void {
+    fighter.facing = Math.atan2(target.position.x - fighter.position.x, target.position.z - fighter.position.z);
   }
 
   private moveFighter(fighter: FighterState, target: FighterState, command: FighterCommand, dt: number): void {
@@ -225,21 +374,24 @@ export class FightGame {
     if (fighter.stunRemaining > 0) return;
     let forward = clamp(command.forward ?? 0, -1, 1);
     let lateral = clamp(command.lateral ?? 0, -1, 1);
-    let speed: number = forward < 0 ? this.config.fighter.retreatSpeed : this.config.fighter.moveSpeed;
-    if (fighter.id === 'opponent') speed = this.config.difficulties[this.state.difficulty].moveSpeed;
-    if (fighter.attack) speed *= 0.32;
-    if (fighter.blocking) speed *= 0.5;
+    const f = this.config.fighter;
+    let speed: number = fighter.id === 'opponent' ? this.profile.ai.moveSpeed : forward < 0 ? f.retreatSpeed : f.moveSpeed;
+    if (fighter.attack) speed *= fighter.attack.power ? 0.15 : 0.35;
+    if (fighter.blocking) speed *= 0.55;
+    if (fighter.rockedRemaining > 0) speed *= 0.62;
+    if (fighter.stamina < 15) speed *= 0.8;
     if (fighter.dodgeRemaining > 0) {
       lateral = fighter.dodgeDirection;
-      forward = -0.2;
-      speed *= 2;
+      forward = -0.25;
+      speed = 5.2;
     }
     let moveX = forwardX * forward + forwardZ * lateral;
     let moveZ = forwardZ * forward - forwardX * lateral;
     const moveLength = Math.hypot(moveX, moveZ);
     if (moveLength > 1) { moveX /= moveLength; moveZ /= moveLength; }
-    fighter.position.x = clamp(fighter.position.x + moveX * speed * dt, -this.config.ring.halfWidth + 0.5, this.config.ring.halfWidth - 0.5);
-    fighter.position.z = clamp(fighter.position.z + moveZ * speed * dt, -this.config.ring.halfDepth + 0.5, this.config.ring.halfDepth - 0.5);
+    const limit = this.config.ring.halfWidth - this.config.ring.edgeMargin;
+    fighter.position.x = clamp(fighter.position.x + moveX * speed * dt, -limit, limit);
+    fighter.position.z = clamp(fighter.position.z + moveZ * speed * dt, -limit, limit);
   }
 
   private separateFighters(): void {
@@ -251,10 +403,11 @@ export class FightGame {
     const minimum = this.config.ring.minimumDistance;
     if (dist >= minimum) return;
     const nx = dist > 0.001 ? dx / dist : 0;
-    const nz = dist > 0.001 ? dz / dist : 1;
+    const nz = dist > 0.001 ? dz / dist : -1;
     const push = (minimum - dist) / 2;
-    a.position.x -= nx * push; a.position.z -= nz * push;
-    b.position.x += nx * push; b.position.z += nz * push;
+    const limit = this.config.ring.halfWidth - this.config.ring.edgeMargin;
+    a.position.x = clamp(a.position.x - nx * push, -limit, limit); a.position.z = clamp(a.position.z - nz * push, -limit, limit);
+    b.position.x = clamp(b.position.x + nx * push, -limit, limit); b.position.z = clamp(b.position.z + nz * push, -limit, limit);
   }
 
   private addStat(fighter: FighterState, key: keyof RoundStats, amount: number): void {
@@ -265,15 +418,16 @@ export class FightGame {
   private advanceAttack(attacker: FighterState, target: FighterState, dt: number): void {
     const attack = attacker.attack;
     if (!attack) return;
-    const tuning = this.config.attacks[attack.kind];
     attack.elapsed += dt;
-    if (!attack.connected && attack.elapsed >= tuning.startup && attack.elapsed <= tuning.startup + tuning.active) {
+    if (!attack.connected && attack.elapsed >= attack.startup && attack.elapsed <= attack.startup + attack.active) {
       this.tryHit(attacker, target);
     }
-    if (attack.elapsed >= tuning.startup + tuning.active + tuning.recovery) {
+    if (attacker.attack && attack.elapsed >= attack.startup + attack.active + attack.recovery) {
       if (!attack.connected) {
         attacker.combo = 0;
-        this.events.push({ type: 'whiff', fighter: attacker.id, kind: attack.kind });
+        // Missing costs more than landing.
+        attacker.stamina = Math.max(0, attacker.stamina - (attack.kind === 'jab' ? 1 : 3));
+        this.emit({ type: 'whiff', fighter: attacker.id, kind: attack.kind });
       }
       attacker.attack = null;
     }
@@ -281,165 +435,310 @@ export class FightGame {
 
   private tryHit(attacker: FighterState, target: FighterState): void {
     const attack = attacker.attack;
-    if (!attack || attack.connected || distance(attacker.position, target.position) > this.config.attacks[attack.kind].range) return;
-    attack.connected = true;
-    if (target.dodgeRemaining > 0) {
-      attacker.combo = 0;
-      this.events.push({ type: 'dodged', fighter: attacker.id, target: target.id });
-      return;
-    }
+    if (!attack || attack.connected) return;
     const tuning = this.config.attacks[attack.kind];
-    const counter = target.attack !== null;
-    const blocked = target.blocking && target.stamina > 0 && target.stunRemaining <= 0;
-    let damage = (attack.zone === 'head' ? tuning.damage : tuning.bodyDamage) * attack.staminaScale;
-    if (counter) damage *= this.config.fighter.counterMultiplier;
-    if (blocked) damage *= this.config.fighter.blockMultiplier;
-    damage = Math.max(0.1, damage);
-    const actualDamage = Math.min(target.health, damage);
-    target.health = Math.max(0, target.health - damage);
-    if (attack.zone === 'head') target.headDamage += actualDamage;
-    else target.bodyDamage += actualDamage;
-    this.addStat(attacker, 'damage', actualDamage);
-    if (blocked) {
-      this.addStat(attacker, 'blocked', 1);
-      target.stamina = Math.max(0, target.stamina - tuning.staminaDamage * 0.85);
-      target.stunRemaining = Math.max(target.stunRemaining, 0.04);
-      this.impactFreeze = this.config.impactFreezeSeconds * 0.45;
-      this.events.push({ type: 'blocked', fighter: attacker.id, target: target.id, damage: actualDamage });
+    if (distance(attacker.position, target.position) > tuning.range + (attack.power ? 0.15 : 0)) return;
+    const f = this.config.fighter;
+    attack.connected = true;
+
+    // Slips. Hooks wrap around anything but a perfectly timed slip.
+    if (target.dodgeRemaining > 0) {
+      const perfect = target.dodgeElapsed <= f.perfectDodgeWindow + (attack.kind === 'jab' ? 0.04 : 0);
+      if (perfect || attack.kind !== 'hook') {
+        attacker.combo = 0;
+        this.addStat(target, 'slips', 1);
+        if (perfect) {
+          target.counterWindow = f.counterWindow;
+          this.gainMomentum(target, 9);
+        }
+        this.emit({ type: 'dodged', fighter: attacker.id, target: target.id, perfect });
+        return;
+      }
+    }
+
+    // Parry: a guard raised just before impact turns the punch away.
+    const guardUp = target.blocking && target.stunRemaining <= 0;
+    if (guardUp && target.blockHeld <= f.parryWindow && !attack.power) {
+      attacker.attack = null;
+      attacker.bufferedAttack = null;
+      attacker.combo = 0;
+      attacker.stunRemaining = f.parryStun;
+      target.counterWindow = f.counterWindow;
+      target.stamina = Math.min(f.maxStamina, target.stamina + 6);
+      this.gainMomentum(target, 12);
+      this.addStat(target, 'parries', 1);
+      this.impactFreeze = this.config.impactFreezeSeconds * 0.8;
+      this.emit({ type: 'parry', fighter: attacker.id, target: target.id });
       return;
     }
-    this.addStat(attacker, 'landed', 1);
-    if (counter) this.addStat(attacker, 'counters', 1);
-    if (attack.zone === 'body') target.stamina = Math.max(0, target.stamina - tuning.staminaDamage);
-    target.stunRemaining = Math.max(target.stunRemaining, attack.kind === 'hook' ? 0.22 : 0.12);
-    attacker.combo = attacker.comboTimer > 0 ? attacker.combo + 1 : 1;
-    attacker.comboTimer = this.config.fighter.comboWindow;
+
+    const counter = (target.attack !== null && target.attack.elapsed < target.attack.startup + target.attack.active) || attacker.counterWindow > 0;
+    attacker.counterWindow = 0;
+    const powerMultiplier = attacker.id === 'opponent' ? this.profile.ai.power : 1;
+    let damage = (attack.zone === 'head' ? tuning.damage : tuning.bodyDamage) * attack.staminaScale * powerMultiplier;
+    if (counter) damage *= f.counterMultiplier;
+    if (attack.power) damage *= f.powerMultiplier;
+    if (target.rockedRemaining > 0) damage *= 1.12;
+
+    if (guardUp) {
+      const guardBreak = attack.power || (attack.kind === 'uppercut' && target.stamina < 30);
+      const chip = attack.power ? 0.6 : target.rockedRemaining > 0 ? tuning.chip * 1.8 : tuning.chip;
+      const blockedDamage = Math.min(target.health, damage * chip);
+      target.health = Math.max(0, target.health - blockedDamage);
+      target.recoverable = Math.min(f.maxHealth - target.health, target.recoverable + blockedDamage * 0.8);
+      target.stamina = Math.max(0, target.stamina - tuning.staminaDamage * (attack.power ? 2.2 : 0.75));
+      target.stunRemaining = Math.max(target.stunRemaining, guardBreak ? 0.45 : 0.05);
+      if (guardBreak) { target.blocking = false; target.blockHeld = 0; }
+      this.addStat(attacker, 'blocked', 1);
+      this.addStat(attacker, 'damage', blockedDamage);
+      this.gainMomentum(attacker, tuning.momentum * 0.25);
+      this.impactFreeze = this.config.impactFreezeSeconds * 0.4;
+      this.emit({ type: 'blocked', fighter: attacker.id, target: target.id, damage: blockedDamage, kind: attack.kind, guardBreak });
+      if (target.health <= 0) this.beginKnockdown(target.id);
+      return;
+    }
+
+    const actual = Math.min(target.health, damage);
+    target.health = Math.max(0, target.health - damage);
+    target.recoverable = Math.min(f.maxHealth - target.health, target.recoverable + actual * f.recoverableShare);
+    if (attack.zone === 'head') target.headDamage += actual;
+    else {
+      target.bodyDamage += actual;
+      target.stamina = Math.max(0, target.stamina - tuning.staminaDamage);
+    }
+    target.sinceHit = 0;
+    target.recentDamage += actual;
+    target.stunRemaining = Math.max(target.stunRemaining, tuning.stun * (attack.power ? 2 : 1) * (counter ? 1.3 : 1));
+    target.attack = null;
+    target.bufferedAttack = null;
     target.combo = 0;
-    this.impactFreeze = this.config.impactFreezeSeconds;
-    this.events.push({ type: 'hit', fighter: attacker.id, target: target.id, kind: attack.kind, zone: attack.zone, damage: actualDamage, counter, combo: attacker.combo });
-    const knockdownBlow = target.health < this.config.fighter.knockdownHealth && damage >= 9 && this.random.next() < this.config.fighter.knockdownChance;
+    this.addStat(attacker, 'landed', 1);
+    this.addStat(attacker, 'damage', actual);
+    if (counter) this.addStat(attacker, 'counters', 1);
+    if (attack.power) this.addStat(attacker, 'powerLanded', 1);
+    attacker.combo = attacker.comboTimer > 0 ? attacker.combo + 1 : 1;
+    attacker.comboTimer = f.comboWindow;
+    this.gainMomentum(attacker, attack.power ? 0 : tuning.momentum * (counter ? 1.7 : 1) * (attacker.combo >= 3 ? 1.3 : 1));
+    this.gainMomentum(target, 2);
+    this.impactFreeze = this.config.impactFreezeSeconds * (attack.power ? 2.4 : counter ? 1.5 : 1);
+    this.emit({ type: 'hit', fighter: attacker.id, target: target.id, kind: attack.kind, zone: attack.zone, damage: actual, counter, combo: attacker.combo, power: attack.power });
+
+    if (target.recentDamage >= f.rockedThreshold && target.rockedRemaining <= 0 && target.health > 0) {
+      target.rockedRemaining = f.rockedSeconds;
+      target.recentDamage = 0;
+      this.emit({ type: 'rocked', fighter: target.id });
+    }
+    if (this.state.mode === 'training') return;
+    const chin = target.id === 'opponent' ? this.profile.ai.chin : 1;
+    const heavy = actual >= 4.4 || attack.power;
+    const chance = f.knockdownChance * (attack.power ? 2.6 : 1) * (counter ? 1.5 : 1) * (target.rockedRemaining > 0 ? 1.4 : 1) / chin;
+    const knockdownBlow = target.health < f.knockdownHealth && heavy && this.random.next() < chance;
     if (target.health <= 0 || knockdownBlow) this.beginKnockdown(target.id);
+  }
+
+  private gainMomentum(fighter: FighterState, amount: number): void {
+    if (amount <= 0) return;
+    const before = fighter.momentum;
+    fighter.momentum = Math.min(100, fighter.momentum + amount);
+    if (before < 100 && fighter.momentum >= 100) this.emit({ type: 'momentum-ready', fighter: fighter.id });
   }
 
   private beginKnockdown(id: FighterId): void {
     if (this.state.phase !== 'round') return;
-    const downed = this.state[id];
-    const attacker = this.state[other(id)];
+    const s = this.state;
+    const downed = s[id];
+    const attacker = s[other(id)];
     downed.knockdowns += 1;
     this.addStat(attacker, 'knockdowns', 1);
-    downed.attack = null;
-    downed.blocking = false;
-    attacker.attack = null;
-    this.state.phase = 'knockdown';
-    this.state.knockedDown = id;
-    this.state.count = 0;
+    this.resetAction(downed);
+    this.resetAction(attacker);
+    downed.rockedRemaining = 0;
+    s.phase = 'knockdown';
+    s.knockedDown = id;
+    s.count = 0;
+    s.getUp = 0;
     this.countElapsed = 0;
-    this.knockedCanRise = downed.health > 0;
-    this.riseAt = 6 + Math.floor(this.random.next() * 3);
+    this.ai.interrupt();
+    const chin = id === 'opponent' ? this.profile.ai.chin : 1;
+    if (id === 'player') s.canRise = true;
+    else s.canRise = downed.health > 0 || this.random.next() < 0.3 * chin;
+    const hurt = 1 - downed.health / this.config.fighter.maxHealth;
+    this.riseAt = clamp(Math.round(4 + downed.knockdowns * 1.2 + hurt * 3 + this.random.next() * 2 - (chin - 1) * 2), 3, 9);
     this.slowMoRemaining = this.config.count.slowMoSeconds;
-    this.state.message = `${downed.name} is down!`;
-    this.events.push({ type: 'knockdown', fighter: id });
-    if (this.config.fighter.threeKnockdownTKO && downed.knockdowns >= 3) {
-      this.endFight(other(id), 'TKO', `Three-knockdown stoppage in round ${this.state.round}`);
+    s.message = `${downed.name === 'YOU' ? 'You are' : `${downed.name} is`} down!`;
+    const tko = this.config.fighter.threeKnockdownTKO && downed.knockdowns >= 3;
+    this.emit({ type: 'knockdown', fighter: id, final: tko });
+    if (tko) this.endFight(other(id), 'TKO', `Three knockdowns. The referee waves it off.`);
+  }
+
+  private stepCount(dt: number): void {
+    const s = this.state;
+    const downed = s.knockedDown;
+    if (!downed) return;
+    this.countElapsed += dt;
+    const c = this.config.count;
+    const count = Math.min(10, Math.floor(Math.max(0, this.countElapsed - c.firstCountDelay) / c.interval) + 1);
+    if (this.countElapsed >= c.firstCountDelay && count > s.count) {
+      s.count = count;
+      s.message = `${count}`;
+      this.emit({ type: 'count', count });
+    }
+    // Attacker drifts to a neutral corner.
+    const standing = s[other(downed)];
+    this.walkToward(standing, { x: -s[downed].position.x * 0.6, z: -s[downed].position.z * 0.6 }, dt);
+
+    let rise = false;
+    if (downed === 'player') {
+      const g = this.config.getUp;
+      const fighter = s.player;
+      if (this.playerCommand.mash) {
+        const penalty = 1 - 0.17 * (fighter.knockdowns - 1);
+        s.getUp += g.basePush * penalty * (fighter.health > 0 ? 1 : 0.75);
+      }
+      this.playerCommand.mash = false;
+      s.getUp = clamp(s.getUp - g.decay * dt * (0.4 + s.getUp), 0, 1);
+      rise = s.getUp >= 1 && s.count >= 3;
+      if (s.getUp >= 1) s.getUp = 1;
+    } else {
+      rise = s.canRise && s.count >= this.riseAt;
+    }
+
+    if (rise) {
+      const fighter = s[downed];
+      const heal = fighter.recoverable * 0.5;
+      fighter.health = Math.min(this.config.fighter.maxHealth, Math.max(fighter.health + heal, 28 - fighter.knockdowns * 5));
+      fighter.recoverable = Math.max(0, fighter.recoverable - heal);
+      fighter.stamina = Math.max(fighter.stamina, 50);
+      fighter.stunRemaining = 0.35;
+      fighter.recentDamage = 0;
+      s.phase = 'round';
+      s.message = downed === 'player' ? 'You beat the count!' : `${fighter.name} beats the count!`;
+      const beat = s.count;
+      s.count = 0;
+      s.knockedDown = null;
+      s.getUp = 0;
+      // The referee separates the fighters before action resumes.
+      const dx = s.opponent.position.x - s.player.position.x;
+      const dz = s.opponent.position.z - s.player.position.z;
+      const dist = Math.hypot(dx, dz) || 1;
+      if (dist < 2.4) {
+        const mid = { x: (s.player.position.x + s.opponent.position.x) / 2, z: (s.player.position.z + s.opponent.position.z) / 2 };
+        const limit = this.config.ring.halfWidth - this.config.ring.edgeMargin;
+        s.player.position = { x: clamp(mid.x - dx / dist * 1.3, -limit, limit), z: clamp(mid.z - dz / dist * 1.3, -limit, limit) };
+        s.opponent.position = { x: clamp(mid.x + dx / dist * 1.3, -limit, limit), z: clamp(mid.z + dz / dist * 1.3, -limit, limit) };
+      }
+      this.ai.interrupt();
+      this.emit({ type: 'rise', fighter: downed, count: beat });
+    } else if (s.count >= 10) {
+      const name = s[downed].name;
+      this.endFight(other(downed), 'KO', downed === 'player' ? 'You could not beat the ten count.' : `${name} could not beat the ten count.`);
     }
   }
 
-  private updateAI(dt: number): FighterCommand {
-    const ai = this.state.opponent;
-    const player = this.state.player;
-    const tuning = this.config.difficulties[this.state.difficulty];
-    this.aiThink -= dt;
-    this.aiGuard = Math.max(0, this.aiGuard - dt);
-    if (!player.attack && this.aiReaction === -2) this.aiReaction = -1;
-    if (player.attack && this.aiReaction === -1) this.aiReaction = tuning.reaction;
-    let dodge: -1 | 1 | undefined;
-    if (this.aiReaction >= 0) {
-      this.aiReaction -= dt;
-      if (this.aiReaction < 0 && player.attack) {
-        this.aiReaction = -2;
-        if (distance(ai.position, player.position) < 2.5 && this.random.next() < tuning.defense) {
-          if (this.random.next() < 0.25 && ai.stamina >= this.config.fighter.dodgeCost) dodge = this.random.next() < 0.5 ? -1 : 1;
-          else this.aiGuard = 0.32 + tuning.defense * 0.25;
-        }
-      }
-    }
-    let attack: AttackKind | undefined;
-    let zone: 'head' | 'body' = 'head';
-    const dist = distance(ai.position, player.position);
-    const playerRecovering = Boolean(player.attack && !player.attack.connected && player.attack.elapsed > this.config.attacks[player.attack.kind].startup + this.config.attacks[player.attack.kind].active);
-    if (playerRecovering && dist < 2.05 && !this.aiPunish) {
-      this.aiPunish = true;
-      this.aiThink = 0;
-    }
-    if (!player.attack) this.aiPunish = false;
-    if (this.aiThink <= 0 && ai.stunRemaining <= 0 && !ai.attack) {
-      this.aiThink = tuning.thinkInterval * (0.8 + this.random.next() * 0.5);
-      this.aiForward = 0;
-      this.aiLateral = this.random.next() < 0.5 ? -1 : 1;
-      if (ai.stamina < 24) {
-        this.aiForward = -1;
-        this.aiGuard = Math.max(this.aiGuard, 0.35);
-      } else if (this.aiPunish && dist < 2.05) {
-        attack = this.random.next() < 0.55 ? 'cross' : 'hook';
-        this.aiPunish = false;
-      } else if (dist > 1.8) {
-        this.aiForward = 1;
-        if (dist < 2.2 && this.random.next() < tuning.aggression) attack = 'jab';
-      } else if (this.random.next() < tuning.aggression) {
-        const pick = this.random.next();
-        attack = pick < 0.47 ? 'jab' : pick < 0.8 ? 'cross' : 'hook';
-        zone = this.random.next() < tuning.bodyChance ? 'body' : 'head';
-      } else {
-        this.aiForward = this.random.next() < 0.35 ? -1 : 0;
-        if (this.random.next() < tuning.defense * 0.35) this.aiGuard = tuning.thinkInterval * 1.8;
-      }
-    }
-    return { forward: this.aiForward, lateral: this.aiLateral, block: this.aiGuard > 0, attack, zone, dodge };
+  private walkToward(fighter: FighterState, target: { x: number; z: number }, dt: number): void {
+    const dx = target.x - fighter.position.x;
+    const dz = target.z - fighter.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.2) return;
+    const step = Math.min(dist, 1.4 * dt);
+    fighter.position.x += dx / dist * step;
+    fighter.position.z += dz / dist * step;
+  }
+
+  private merit(stats: RoundStats): number {
+    return stats.damage + stats.landed * 0.5 + stats.counters * 0.8 + stats.powerLanded * 2 + stats.parries * 0.6 + stats.slips * 0.3;
   }
 
   private endRound(): void {
-    const { player, opponent } = this.state;
-    const playerMerit = player.roundStats.damage + player.roundStats.landed * 0.4 + player.roundStats.counters * 0.6;
-    const opponentMerit = opponent.roundStats.damage + opponent.roundStats.landed * 0.4 + opponent.roundStats.counters * 0.6;
+    const s = this.state;
+    const { player, opponent } = s;
+    const playerMerit = this.merit(player.roundStats);
+    const opponentMerit = this.merit(opponent.roundStats);
     let playerPoints = 10;
     let opponentPoints = 10;
-    if (Math.abs(playerMerit - opponentMerit) >= 0.75) {
+    if (Math.abs(playerMerit - opponentMerit) >= 1.5) {
       if (playerMerit > opponentMerit) opponentPoints = 9;
       else playerPoints = 9;
     }
-    playerPoints -= opponent.roundStats.knockdowns;
-    opponentPoints -= player.roundStats.knockdowns;
+    playerPoints = Math.max(6, playerPoints - opponent.roundStats.knockdowns);
+    opponentPoints = Math.max(6, opponentPoints - player.roundStats.knockdowns);
     player.score += playerPoints;
     opponent.score += opponentPoints;
-    this.state.scorecards.push({ player: playerPoints, opponent: opponentPoints });
-    this.events.push({ type: 'round-end', round: this.state.round });
-    if (this.state.round >= this.state.totalRounds) {
+    const card: RoundCard = {
+      player: playerPoints, opponent: opponentPoints,
+      playerStats: { ...player.roundStats }, opponentStats: { ...opponent.roundStats },
+    };
+    s.scorecards.push(card);
+    this.emit({ type: 'round-end', round: s.round, card });
+    if (s.round >= s.totalRounds) {
       const winner = player.score === opponent.score ? null : player.score > opponent.score ? 'player' : 'opponent';
       const detail = winner
-        ? `${this.state[winner].name} wins on points, ${player.score}–${opponent.score}`
-        : `Draw on points, ${player.score}–${opponent.score}`;
+        ? `${winner === 'player' ? 'You win' : `${opponent.name} wins`} on the scorecards, ${Math.max(player.score, opponent.score)}–${Math.min(player.score, opponent.score)}`
+        : `The judges score it even, ${player.score}–${opponent.score}`;
       this.endFight(winner, winner ? 'decision' : 'draw', detail);
       return;
     }
-    this.state.phase = 'break';
-    this.state.breakRemaining = this.config.breakSeconds;
-    player.attack = null;
-    opponent.attack = null;
-    player.blocking = false;
-    opponent.blocking = false;
-    this.state.message = `End of round ${this.state.round} — ${playerPoints}:${opponentPoints}`;
+    s.phase = 'break';
+    s.breakRemaining = this.config.breakSeconds;
+    for (const fighter of [player, opponent]) {
+      this.resetAction(fighter);
+      const heal = fighter.recoverable * this.config.fighter.breakRecovery;
+      fighter.health = Math.min(this.config.fighter.maxHealth, fighter.health + heal);
+      fighter.recoverable -= heal;
+      fighter.rockedRemaining = 0;
+      fighter.momentum *= 0.6;
+    }
+    s.message = `End of round ${s.round}`;
   }
 
   private endFight(winner: FighterId | null, reason: FightResult['reason'], detail: string): void {
-    if (this.state.phase === 'over') return;
-    this.state.phase = 'over';
-    this.state.paused = false;
-    this.state.result = { winner, reason, detail };
-    this.state.message = detail;
-    this.state.player.attack = null;
-    this.state.opponent.attack = null;
-    this.state.player.blocking = false;
-    this.state.opponent.blocking = false;
-    this.events.push({ type: 'fight-end', result: this.state.result });
+    const s = this.state;
+    if (s.phase === 'over') return;
+    s.phase = 'over';
+    s.paused = false;
+    s.timeScale = 1;
+    s.result = { winner, reason, detail, round: s.round, time: s.roundSeconds - s.timeRemaining };
+    s.message = detail;
+    for (const fighter of [s.player, s.opponent]) this.resetAction(fighter);
+    this.emit({ type: 'fight-end', result: s.result });
+  }
+
+  // ---- Training camp -------------------------------------------------------
+
+  private prepareDrill(): void {
+    const drill = this.state.drills[this.state.drillIndex];
+    if (!drill) return;
+    this.state.message = drill.hint;
+    if (drill.id === 'haymaker') this.state.player.momentum = 100;
+  }
+
+  private progressDrill(id: string, amount = 1): void {
+    const s = this.state;
+    const drill = s.drills[s.drillIndex];
+    if (!drill || drill.id !== id || s.trainingComplete) return;
+    drill.progress = Math.min(drill.target, drill.progress + amount);
+    if (drill.progress < drill.target) return;
+    this.events.push({ type: 'drill-complete', index: s.drillIndex, title: drill.title });
+    s.drillIndex += 1;
+    if (s.drillIndex >= s.drills.length) {
+      s.trainingComplete = true;
+      s.message = 'Training complete. You are ready for the ring.';
+      this.events.push({ type: 'training-complete' });
+    } else {
+      this.prepareDrill();
+    }
+  }
+
+  private trackDrill(event: GameEvent): void {
+    if (event.type === 'hit' && event.fighter === 'player') {
+      if (event.power) { this.progressDrill('haymaker'); return; }
+      if (event.zone === 'body') this.progressDrill('body');
+      else if (event.kind === 'jab' || event.kind === 'cross' || event.kind === 'hook' || event.kind === 'uppercut') this.progressDrill(event.kind);
+      if (event.combo >= 3) this.progressDrill('combo');
+      if (event.counter) this.progressDrill('counter');
+    }
+    if (event.type === 'blocked' && event.target === 'player') this.progressDrill('block');
+    if (event.type === 'dodged' && event.target === 'player') this.progressDrill('slip');
+    if (event.type === 'parry' && event.target === 'player') this.progressDrill('parry');
   }
 }

@@ -12,12 +12,6 @@
       "license": "CC0",
       "author": "Kay Lousberg (KayKit)"
     },
-    "ring": {
-      "url": "/assets/models/ring.glb",
-      "source": "https://poly.pizza/m/5Qu-jk1CZby",
-      "license": "CC-BY 3.0",
-      "author": "Ian MacGillivray (via Poly Pizza)"
-    },
     "gloves": {
       "url": "/assets/models/boxing-gloves.glb",
       "source": "https://poly.pizza/m/l2S6HNEpey",
@@ -26,12 +20,6 @@
     },
     "boxerKenney": {
       "url": "/assets/models/boxer-kenney.glb",
-      "source": "https://kenney.nl/assets/animated-characters-protagonists",
-      "license": "CC0",
-      "author": "Kenney"
-    },
-    "opponentKenney": {
-      "url": "/assets/models/opponent-kenney.glb",
       "source": "https://kenney.nl/assets/animated-characters-protagonists",
       "license": "CC0",
       "author": "Kenney"
@@ -47,12 +35,6 @@
       "source": "https://poly.pizza/m/4LosPoo3rbc",
       "license": "CC-BY 3.0",
       "author": "Glen Rickey (via Poly Pizza)"
-    },
-    "fighterStatic": {
-      "url": "/assets/models/fighter-static.glb",
-      "source": "https://poly.pizza/m/GorWw41SFf",
-      "license": "CC0",
-      "author": "mastjie (via Poly Pizza)"
     }
   },
   "textures": {
@@ -88,17 +70,77 @@
     }
   },
   "audio": {
-    "punch": { "url": "/assets/audio/punch-light.mp3", "source": "https://opengameart.org/content/punch", "license": "CC0", "author": "Iwan 'qubodup' Gabovitch" },
-    "punchAlt": { "url": "/assets/audio/punch-alt.mp3", "source": "https://opengameart.org/content/punch", "license": "CC0", "author": "Iwan 'qubodup' Gabovitch" },
-    "hitLight": { "url": "/assets/audio/hit-light.mp3", "source": "https://opengameart.org/content/37-hitspunches", "license": "CC0", "author": "Independent.nu (uploaded by qubodup)" },
-    "hitHeavy": { "url": "/assets/audio/hit-heavy.mp3", "source": "https://opengameart.org/content/37-hitspunches", "license": "CC0", "author": "Independent.nu (uploaded by qubodup)" },
-    "block": { "url": "/assets/audio/block.mp3", "source": "https://opengameart.org/content/10-impactshield-blocks", "license": "CC0", "author": "StarNinjas" },
-    "bell": { "url": "/assets/audio/bell.mp3", "source": "https://opengameart.org/content/boxing-ring-0", "license": "CC0", "author": "Umplix" },
-    "bellRound": { "url": "/assets/audio/bell-round.mp3", "source": "https://opengameart.org/content/100-cc0-sfx", "license": "CC0", "author": "rubberduck" },
-    "gong": { "url": "/assets/audio/gong.mp3", "source": "https://opengameart.org/content/100-cc0-sfx", "license": "CC0", "author": "rubberduck" },
-    "crowd": { "url": "/assets/audio/crowd.mp3", "source": "https://opengameart.org/content/boxing-ring-0", "license": "CC0", "author": "Umplix" },
-    "ambience": { "url": "/assets/audio/ambience.mp3", "source": "https://opengameart.org/content/boxing-ring-0", "license": "CC0", "author": "Umplix" },
-    "music": { "url": "/assets/audio/music.mp3", "source": "https://opengameart.org/content/boxing-ring-0", "license": "CC0", "author": "Umplix" },
-    "ko": { "url": "/assets/audio/ko.mp3", "source": "https://opengameart.org/content/boxing-ring-0", "license": "CC0", "author": "composed in-project from CC0 sources: Umplix, Independent.nu, qubodup" }
+    "punch": {
+      "url": "/assets/audio/punch-light.mp3",
+      "source": "https://opengameart.org/content/punch",
+      "license": "CC0",
+      "author": "Iwan 'qubodup' Gabovitch"
+    },
+    "punchAlt": {
+      "url": "/assets/audio/punch-alt.mp3",
+      "source": "https://opengameart.org/content/punch",
+      "license": "CC0",
+      "author": "Iwan 'qubodup' Gabovitch"
+    },
+    "hitLight": {
+      "url": "/assets/audio/hit-light.mp3",
+      "source": "https://opengameart.org/content/37-hitspunches",
+      "license": "CC0",
+      "author": "Independent.nu (uploaded by qubodup)"
+    },
+    "hitHeavy": {
+      "url": "/assets/audio/hit-heavy.mp3",
+      "source": "https://opengameart.org/content/37-hitspunches",
+      "license": "CC0",
+      "author": "Independent.nu (uploaded by qubodup)"
+    },
+    "block": {
+      "url": "/assets/audio/block.mp3",
+      "source": "https://opengameart.org/content/10-impactshield-blocks",
+      "license": "CC0",
+      "author": "StarNinjas"
+    },
+    "bell": {
+      "url": "/assets/audio/bell.mp3",
+      "source": "https://opengameart.org/content/boxing-ring-0",
+      "license": "CC0",
+      "author": "Umplix"
+    },
+    "bellRound": {
+      "url": "/assets/audio/bell-round.mp3",
+      "source": "https://opengameart.org/content/100-cc0-sfx",
+      "license": "CC0",
+      "author": "rubberduck"
+    },
+    "gong": {
+      "url": "/assets/audio/gong.mp3",
+      "source": "https://opengameart.org/content/100-cc0-sfx",
+      "license": "CC0",
+      "author": "rubberduck"
+    },
+    "crowd": {
+      "url": "/assets/audio/crowd.mp3",
+      "source": "https://opengameart.org/content/boxing-ring-0",
+      "license": "CC0",
+      "author": "Umplix"
+    },
+    "ambience": {
+      "url": "/assets/audio/ambience.mp3",
+      "source": "https://opengameart.org/content/boxing-ring-0",
+      "license": "CC0",
+      "author": "Umplix"
+    },
+    "music": {
+      "url": "/assets/audio/music.mp3",
+      "source": "https://opengameart.org/content/boxing-ring-0",
+      "license": "CC0",
+      "author": "Umplix"
+    },
+    "ko": {
+      "url": "/assets/audio/ko.mp3",
+      "source": "https://opengameart.org/content/boxing-ring-0",
+      "license": "CC0",
+      "author": "composed in-project from CC0 sources: Umplix, Independent.nu, qubodup"
+    }
   }
 }

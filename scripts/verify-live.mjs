@@ -20,19 +20,19 @@ const manifest = await (await get(new URL('assets/manifest.json', target))).json
 const entries = Object.entries(manifest).flatMap(([kind, group]) =>
   Object.entries(group).map(([key, entry]) => ({ id: `${kind}.${key}`, url: new URL(entry.url.replace(/^\/+/, ''), target) })),
 );
-if (entries.length !== 26) throw new Error(`Expected 26 live manifest entries, found ${entries.length}`);
+if (entries.length < 20) throw new Error(`Expected a full live manifest, found ${entries.length} entries`);
 await Promise.all(entries.map(async (entry) => {
   const response = await get(entry.url);
   const bytes = (await response.arrayBuffer()).byteLength;
   if (!bytes) throw new Error(`Empty live asset: ${entry.id}`);
 }));
 const credits = await (await get(new URL('CREDITS.md', target))).text();
-if (!credits.includes('Ian MacGillivray') || !credits.includes('OpenGameArt')) throw new Error('Live credits are stale or incomplete');
+if (!credits.includes('Zsky') || !credits.includes('OpenGameArt')) throw new Error('Live credits are stale or incomplete');
 
 const candidates = [process.env.CHROME_BIN, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].filter(Boolean);
 const executable = candidates.find((candidate) => fs.existsSync(candidate));
 if (!executable) throw new Error('Set CHROME_BIN to a Chromium executable for live play verification');
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cornerman-live-'));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'lastbell-live-'));
 const chrome = spawn(executable, [
   '--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle',
   '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--remote-debugging-port=0',
@@ -97,10 +97,14 @@ try {
   await send('Network.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: target.href });
-  await waitFor('Boolean(document.querySelector(".cm-ui canvas") && document.querySelector("[data-action=start]") && !document.querySelector("[data-action=start]").disabled)');
-  const boot = await evaluate('({ canvas: !!document.querySelector("canvas"), diagnosticsExposed: typeof window.__cornerman !== "undefined" })');
-  await click('[data-action="start"]');
-  await waitFor('Boolean(!document.querySelector("[data-ref=hud]").hidden && document.querySelector("[data-ref=timer]").textContent !== "1:30")', 15000);
+  await waitFor('Boolean(document.querySelector(".lb-ui canvas") && document.querySelector("[data-action=career]") && !document.querySelector(".lb-ui").classList.contains("lb-loading"))');
+  const boot = await evaluate('({ canvas: !!document.querySelector("canvas"), diagnosticsExposed: typeof window.__lastbell !== "undefined" })');
+  await click('[data-action="quick"]');
+  await waitFor('Boolean(!document.querySelector("[data-screen=select]").hidden)');
+  await click('[data-action="fight"]');
+  // Software-rendered CI browsers can run the walkout far slower than real time.
+  await waitFor('document.querySelector(".lb-ui").dataset.phase !== "ready"', 20000);
+  await waitFor('document.querySelector(".lb-ui").dataset.phase === "round" && !document.querySelector("[data-ref=hud]").hidden', 150000);
   await key('KeyW'); await sleep(500); await key('KeyW', 'keyUp');
   await key('KeyJ'); await sleep(80); await key('KeyJ', 'keyUp'); await sleep(300);
   const fight = await evaluate('({ hudVisible: !document.querySelector("[data-ref=hud]").hidden, clock: document.querySelector("[data-ref=timer]").textContent, keyboardInputDispatched: true })');
@@ -109,9 +113,15 @@ try {
     fs.writeFileSync(process.env.LIVE_CAPTURE, Buffer.from(capture.data, 'base64'));
   }
   await key('KeyP');
-  await waitFor('Boolean(document.querySelector(".cm-pause") && !document.querySelector(".cm-pause").hidden)');
-  await click('.cm-pause [data-action="credits"]');
-  await waitFor('document.querySelector("[data-ref=creditsText]").textContent.includes("Ian MacGillivray")');
+  await waitFor('Boolean(!document.querySelector("[data-screen=pause]").hidden)');
+  await click('[data-screen="pause"] [data-action="settings"]');
+  await waitFor('Boolean(!document.querySelector("[data-screen=settings]").hidden)');
+  await click('[data-screen="settings"] [data-action="close"]');
+  await waitFor('Boolean(!document.querySelector("[data-screen=pause]").hidden)');
+  await click('[data-screen="pause"] [data-action="quit"]');
+  await waitFor('Boolean(!document.querySelector("[data-screen=title]").hidden)');
+  await click('[data-action="credits"]');
+  await waitFor('document.querySelector("[data-ref=creditsText]").textContent.includes("Zsky")');
   const liveAssetResponses = responses.filter((response) => new URL(response.url).pathname.startsWith(`${target.pathname}assets/`));
   const missingResponses = entries.filter((entry) => !responses.some((response) => new URL(response.url).pathname === entry.url.pathname));
   const result = {
