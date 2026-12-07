@@ -95,3 +95,7 @@ npm run build && npm run verify:build
 npm run preview -- --host 127.0.0.1 --port 4175
 npm run verify:live -- http://127.0.0.1:4175/last-bell/   # needs CHROME_BIN
 ```
+
+---
+
+Made with [Alan](https://tryalan.ai).

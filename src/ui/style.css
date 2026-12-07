@@ -110,6 +110,9 @@ kbd {
 .lb-back:hover { color: var(--gold); }
 .lb-footer { display: flex; gap: 28px; padding: 16px clamp(24px, 5vw, 72px) 22px; font: 600 12px var(--ui); letter-spacing: 0.2em; color: var(--muted); border-top: 1px solid var(--line); align-items: center; }
 .lb-pad-note { margin-left: auto; }
+.lb-made { display: inline-flex; align-items: center; gap: 5px; color: #6f6c66; text-decoration: none; letter-spacing: 0.12em; text-transform: none; font-weight: 600; transition: color 0.2s; }
+.lb-made svg { width: 9px; height: 10px; fill: currentColor; margin-left: 2px; }
+.lb-made:hover { color: var(--text); }
 
 /* ---------- Title ---------- */
 .lb-title { background: linear-gradient(90deg, rgba(4,5,8,0.95) 0%, rgba(4,5,8,0.78) 38%, rgba(4,5,8,0.12) 70%, rgba(4,5,8,0.4) 100%), linear-gradient(0deg, rgba(4,5,8,0.9), transparent 30%); }

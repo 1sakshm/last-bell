@@ -81,7 +81,7 @@ export const UI_MARKUP = `
         <button data-nav data-action="credits" class="lb-menu-item"><b>06</b><span>CREDITS</span><small>Open-licensed assets</small></button>
       </nav>
     </div>
-    <footer class="lb-footer"><span>${key('↑')}${key('↓')} NAVIGATE</span><span>${key('ENTER')} SELECT</span><span>${key('ESC')} BACK</span><span class="lb-pad-note">GAMEPAD SUPPORTED</span></footer>
+    <footer class="lb-footer"><span>${key('↑')}${key('↓')} NAVIGATE</span><span>${key('ENTER')} SELECT</span><span>${key('ESC')} BACK</span><span class="lb-pad-note">GAMEPAD SUPPORTED</span><a class="lb-made" href="https://tryalan.ai" target="_blank" rel="noopener">made with <svg viewBox="0 0 11 12" aria-hidden="true"><rect x="0" y="3" width="3" height="9" rx="1.5"/><rect x="4" y="0" width="3" height="6" rx="1.5"/><rect x="8" y="3" width="3" height="9" rx="1.5"/></svg>alan</a></footer>
   </main>
 
   <!-- ============ OPPONENT SELECT ============ -->

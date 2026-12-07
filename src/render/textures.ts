@@ -11,6 +11,18 @@ function canvas(width: number, height: number): [HTMLCanvasElement, CanvasRender
   return [element, context];
 }
 
+/** Alan mark: three rounded bars on an 11×12 grid, drawn at height h. */
+function alanMark(g: CanvasRenderingContext2D, x: number, y: number, h: number, color: string): number {
+  const u = h / 12;
+  g.fillStyle = color;
+  for (const [bx, by, bh] of [[0, 3, 9], [4, 0, 6], [8, 3, 9]]) {
+    g.beginPath();
+    g.roundRect(x + bx * u, y + by * u, 3 * u, bh * u, 1.5 * u);
+    g.fill();
+  }
+  return 11 * u;
+}
+
 function texture(element: HTMLCanvasElement, srgb = true): THREE.CanvasTexture {
   const result = new THREE.CanvasTexture(element);
   result.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -106,10 +118,19 @@ export function ledTexture(): THREE.CanvasTexture {
   g.font = `40px ${DISPLAY}`;
   g.textBaseline = 'middle';
   let x = 30;
-  for (const [text, color] of items) {
+  for (const [index, [text, color]] of items.entries()) {
     g.fillStyle = color;
     g.fillText(text, x, 34);
     x += g.measureText(text).width + 44;
+    if (index === 3) {
+      // Quiet sponsor slot, like any arena board.
+      x += alanMark(g, x, 15, 36, '#e6e1d5') + 12;
+      g.font = `700 42px "Barlow Condensed", "Arial Narrow", sans-serif`;
+      g.fillStyle = '#e6e1d5';
+      g.fillText('alan', x, 34);
+      x += g.measureText('alan').width + 44;
+      g.font = `40px ${DISPLAY}`;
+    }
   }
   // LED pixel mask.
   g.fillStyle = 'rgba(0,0,0,0.45)';
@@ -215,6 +236,7 @@ export class JumbotronScreen {
     g.font = `44px ${DISPLAY}`;
     g.fillStyle = flash > 0 ? `rgba(241,190,75,${0.6 + flash * 0.4})` : '#c9c3b5';
     g.fillText(data.banner, 512, 466);
+    alanMark(g, 968, 466, 22, 'rgba(201,195,181,0.45)');
     g.fillStyle = 'rgba(0,0,0,0.35)';
     for (let y = 0; y < 512; y += 3) g.fillRect(0, y, 1024, 1);
     this.texture.needsUpdate = true;
