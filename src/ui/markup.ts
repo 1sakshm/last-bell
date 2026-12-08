@@ -143,7 +143,7 @@ export const UI_MARKUP = `
         <section>
           <h3>Defence</h3>
           <ul class="lb-moves">
-            <li><b>Block</b> Holding guard cuts damage to a sliver but costs stamina per hit.</li>
+            <li><b>Block</b> Holding guard cuts damage to a sliver but costs stamina per hit. Park it with nothing coming and it leaks damage — a guard you <em>time</em> does not.</li>
             <li><b>Parry</b> Raise the guard <em>just</em> before impact: no damage, the attacker is stunned, and your next punch is a counter.</li>
             <li><b>Slip</b> Weave left or right. A <em>perfect slip</em> (late, as the punch lands) opens a counter window.</li>
             <li><b>Tells</b> Opponent gloves <span class="lb-glow-word">glow orange</span> as heavy shots load. Red glow = Haymaker incoming.</li>
