@@ -7,6 +7,17 @@ import path from 'node:path';
 const target = new URL(process.argv[2] ?? 'https://1sakshm.github.io/last-bell/');
 if (!target.pathname.endsWith('/')) target.pathname += '/';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// A wedged browser must fail loudly and quickly rather than hang a deploy pipeline.
+const stage = { name: 'start' };
+let chrome;
+const watchdogSeconds = Number(process.env.LIVE_TIMEOUT_SECONDS ?? 300);
+const watchdog = setTimeout(() => {
+  console.error(`verify-live: timed out after ${watchdogSeconds}s during "${stage.name}"`);
+  try { chrome?.kill('SIGTERM'); } catch { /* the browser is already gone */ }
+  process.exit(1);
+}, watchdogSeconds * 1000);
+watchdog.unref?.();
+const mark = (name) => { stage.name = name; console.log(`[verify-live] ${name}`); };
 const get = async (url) => {
   const response = await fetch(url, { cache: 'no-store' });
   if (!response.ok) throw new Error(`${response.status} ${url}`);
@@ -14,6 +25,7 @@ const get = async (url) => {
 };
 
 // Verify the actual HTTP resources before launching the browser.
+mark('fetching the deployed HTML, manifest, assets and credits');
 const html = await (await get(target)).text();
 if (!html.includes('id="app"')) throw new Error('Live HTML does not contain the game root');
 const manifest = await (await get(new URL('assets/manifest.json', target))).json();
@@ -29,17 +41,19 @@ await Promise.all(entries.map(async (entry) => {
 const credits = await (await get(new URL('CREDITS.md', target))).text();
 if (!credits.includes('Zsky') || !credits.includes('OpenGameArt')) throw new Error('Live credits are stale or incomplete');
 
+mark('launching headless Chrome');
 const candidates = [process.env.CHROME_BIN, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].filter(Boolean);
 const executable = candidates.find((candidate) => fs.existsSync(candidate));
 if (!executable) throw new Error('Set CHROME_BIN to a Chromium executable for live play verification');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'lastbell-live-'));
-const chrome = spawn(executable, [
+chrome = spawn(executable, [
   '--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle',
   '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--remote-debugging-port=0',
   `--user-data-dir=${profile}`, 'about:blank',
 ], { stdio: 'ignore' });
 let ws;
 try {
+  mark('waiting for the debugging port');
   let port;
   for (let attempt = 0; attempt < 150; attempt++) {
     const file = path.join(profile, 'DevToolsActivePort');
@@ -47,6 +61,7 @@ try {
     await sleep(100);
   }
   if (!port) throw new Error('Chromium did not expose a debugging port');
+  mark('opening a tab and connecting');
   const newPage = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' });
   if (!newPage.ok) throw new Error(`Could not create Chromium tab: ${newPage.status}`);
   const page = await newPage.json();
@@ -96,9 +111,11 @@ try {
   await send('Runtime.enable');
   await send('Network.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  mark('loading the live page');
   await send('Page.navigate', { url: target.href });
   await waitFor('Boolean(document.querySelector(".lb-ui canvas") && document.querySelector("[data-action=career]") && !document.querySelector(".lb-ui").classList.contains("lb-loading"))');
   const boot = await evaluate('({ canvas: !!document.querySelector("canvas"), diagnosticsExposed: typeof window.__lastbell !== "undefined" })');
+  mark('playing a fight through the UI');
   await click('[data-action="quick"]');
   await waitFor('Boolean(!document.querySelector("[data-screen=select]").hidden)');
   await click('[data-action="fight"]');
@@ -112,6 +129,7 @@ try {
     const capture = await send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(process.env.LIVE_CAPTURE, Buffer.from(capture.data, 'base64'));
   }
+  mark('checking pause, settings, quit and credits');
   await key('KeyP');
   await waitFor('Boolean(!document.querySelector("[data-screen=pause]").hidden)');
   await click('[data-screen="pause"] [data-action="settings"]');
@@ -132,6 +150,8 @@ try {
     assetsNotRequestedByBrowser: missingResponses.map((entry) => entry.id),
     errors,
   };
+  mark('reporting');
+  clearTimeout(watchdog);
   console.log(JSON.stringify(result, null, 2));
   if (boot.diagnosticsExposed || result.browserAssetFailures.length || missingResponses.length || errors.length) throw new Error('Live browser verification failed');
 } finally {

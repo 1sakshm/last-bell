@@ -59,7 +59,7 @@ jobs:
   verify:
     needs: deploy
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 12
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -67,9 +67,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - name: Install dependencies
-        run: npm ci
       - name: Find a Chromium for live play verification
         run: |
           for candidate in "$(command -v google-chrome)" "$(command -v chromium)" "$(command -v chromium-browser)" /opt/google/chrome/chrome; do
@@ -79,16 +76,15 @@ jobs:
             fi
           done
       - name: Verify the deployed site
+        timeout-minutes: 8
         env:
           LIVE_URL: ${{ needs.deploy.outputs.page_url }}
+          LIVE_TIMEOUT_SECONDS: 240
         run: |
-          # The CDN can serve the previous deployment for a moment; retry before failing.
+          # The CDN can still be serving the previous deployment for a moment.
           for attempt in 1 2 3 4 5 6; do
-            if npm run verify:live -- "$LIVE_URL"; then
-              exit 0
-            fi
-            echo "live verification attempt $attempt failed; retrying in 20s"
-            sleep 20
+            if curl -fsS -o /dev/null --max-time 20 "$LIVE_URL"; then break; fi
+            echo "live site not ready yet (attempt $attempt); retrying in 15s"
+            sleep 15
           done
-          echo "live verification failed after 6 attempts" >&2
-          exit 1
+          npm run verify:live -- "$LIVE_URL"
