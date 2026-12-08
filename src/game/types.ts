@@ -16,6 +16,8 @@ export interface AttackState {
   staminaScale: number;
   /** Momentum-powered Haymaker: slower, heavier, guard-breaking. */
   power: boolean;
+  /** True when the target's guard was already up as this punch started: no parry. */
+  guardedAtLaunch: boolean;
   startup: number;
   active: number;
   recovery: number;
@@ -51,6 +53,15 @@ export interface FighterState {
   blocking: boolean;
   /** Seconds the guard has been held; a fresh guard at impact is a parry. */
   blockHeld: number;
+  /**
+   * How much of the recent past the guard has been up with nothing incoming: grows
+   * while parked, drains guardLoadDecay per second once the guard has been down for
+   * guardDropGrace. A one-frame blink can neither avoid the build-up nor wipe it, so
+   * a tapped guard keeps leaking like a parked one instead of dodging the penalty.
+   */
+  guardLoad: number;
+  /** Seconds the guard has been down in one stretch, for the leak's drop grace. */
+  guardDownFor: number;
   dodgeRemaining: number;
   dodgeElapsed: number;
   dodgeCooldown: number;

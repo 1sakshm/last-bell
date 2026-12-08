@@ -89,7 +89,7 @@ In `npm run dev`, `window.__lastbell` exposes `game`, `assets`, `sound`, `render
 
 ## Deploy
 
-Pushing to `main` runs `.github/workflows/deploy-pages.yml`: install, test, build, verify the Pages build, and deploy to GitHub Pages. To check a production build locally:
+Pushing to `main` runs `.github/workflows/deploy-pages.yml`: install, test, build, verify the Pages build, deploy to GitHub Pages, then run `verify:live` against the freshly deployed URL in headless Chrome (the `verify` job, which retries while the CDN catches up). To check a production build locally:
 
 ```bash
 npm run build && npm run verify:build

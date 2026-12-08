@@ -61,7 +61,7 @@ export class FightGame {
     return {
       id, name, position: { x: 0, z: id === 'player' ? START_Z : -START_Z }, facing: id === 'player' ? Math.PI : 0,
       health: this.config.fighter.maxHealth, recoverable: 0, stamina: this.config.fighter.maxStamina, momentum: 0,
-      headDamage: 0, bodyDamage: 0, attack: null, bufferedAttack: null, blocking: false, blockHeld: 0,
+      headDamage: 0, bodyDamage: 0, attack: null, bufferedAttack: null, blocking: false, blockHeld: 0, guardLoad: 0, guardDownFor: 0,
       dodgeRemaining: 0, dodgeElapsed: 0, dodgeCooldown: 0, dodgeDirection: 0, stunRemaining: 0,
       rockedRemaining: 0, recentDamage: 0, sinceHit: 10, counterWindow: 0,
       combo: 0, comboTimer: 0, knockdowns: 0, score: 0,
@@ -206,6 +206,8 @@ export class FightGame {
     fighter.bufferedAttack = null;
     fighter.blocking = false;
     fighter.blockHeld = 0;
+    fighter.guardLoad = 0;
+    fighter.guardDownFor = 0;
     fighter.dodgeRemaining = 0;
     fighter.stunRemaining = 0;
     fighter.counterWindow = 0;
@@ -276,7 +278,19 @@ export class FightGame {
     fighter.comboTimer = Math.max(0, fighter.comboTimer - dt);
     fighter.recentDamage = Math.max(0, fighter.recentDamage - dt * 9);
     fighter.sinceHit += dt;
-    if (fighter.blocking) fighter.blockHeld += dt;
+    if (fighter.blocking) {
+      fighter.blockHeld += dt;
+      fighter.guardDownFor = 0;
+      // Guarding with nothing coming at you is parking, and parking leaks.
+      if (!this.state[other(fighter.id)].attack) fighter.guardLoad += dt;
+    } else {
+      // The leak only recovers after a real pause with the guard down, so blinking
+      // it off for a frame cannot wipe it the way the blockHeld streak resets.
+      fighter.guardDownFor += dt;
+      if (fighter.guardDownFor >= f.guardDropGrace) {
+        fighter.guardLoad = Math.max(0, fighter.guardLoad - dt * f.guardLoadDecay);
+      }
+    }
     if (fighter.comboTimer <= 0) fighter.combo = 0;
     // A queued punch waits while the fighter is busy, then expires shortly after.
     if (fighter.bufferedAttack && !fighter.attack && fighter.stunRemaining <= 0 && fighter.dodgeRemaining <= 0) {
@@ -349,8 +363,10 @@ export class FightGame {
     if (power) startup += f.powerStartup;
     if (fighter.id === 'opponent' && (kind === 'hook' || kind === 'uppercut' || power)) startup += this.profile.ai.telegraph;
     const finalZone: HitZone = kind === 'uppercut' ? 'head' : zone;
+    const target = this.state[other(fighter.id)];
     fighter.attack = {
       kind, zone: finalZone, elapsed: 0, connected: false, staminaScale, power,
+      guardedAtLaunch: target.blocking,
       startup, active: tuning.active + (power ? 0.04 : 0), recovery: tuning.recovery + (power ? 0.15 : 0),
     };
     fighter.blocking = false;
@@ -456,9 +472,13 @@ export class FightGame {
       }
     }
 
-    // Parry: a guard raised just before impact turns the punch away.
     const guardUp = target.blocking && target.stunRemaining <= 0;
-    if (guardUp && target.blockHeld <= f.parryWindow && !attack.power) {
+    // Parry: the guard must have been down when this punch started and up again
+    // within parryWindow of the impact - raised into the punch, not sitting there -
+    // and it must not be a guard that has been parked or flickered up at nothing.
+    const answeredPunch = !attack.guardedAtLaunch && target.blockHeld <= f.parryWindow
+      && target.guardLoad <= f.parryWindow;
+    if (guardUp && answeredPunch && !attack.power) {
       attacker.attack = null;
       attacker.bufferedAttack = null;
       attacker.combo = 0;
@@ -482,10 +502,10 @@ export class FightGame {
 
     if (guardUp) {
       const guardBreak = attack.power || (attack.kind === 'uppercut' && target.stamina < 30);
-      // A guard parked up is a losing trade: the longer it has been held, the more
-      // leaks through it. Tapping the guard into a punch (or parrying it) is not
-      // penalised, so timing your defence still beats leaning on it.
-      const parked = clamp(target.blockHeld / f.parkedGuardSeconds, 0, 1);
+      // A guard parked up is a losing trade: the longer it has been up with nothing
+      // coming, the more leaks through it. Raising the guard into an incoming punch
+      // (or parrying it) is not penalised, so timing defence still beats leaning on it.
+      const parked = clamp(target.guardLoad / f.parkedGuardSeconds, 0, 1);
       const chipBase = attack.power ? 0.6 : target.rockedRemaining > 0 ? tuning.chip * 1.8 : tuning.chip;
       const chip = chipBase * (1 + f.parkedGuardChipScale * parked);
       const blockedDamage = Math.min(target.health, damage * chip);
@@ -651,7 +671,11 @@ export class FightGame {
   }
 
   private merit(stats: RoundStats): number {
-    return stats.damage + stats.landed * 0.5 + stats.counters * 0.8 + stats.powerLanded * 2 + stats.parries * 0.6 + stats.slips * 0.3;
+    const offence = stats.damage + stats.landed * 0.5 + stats.counters * 0.8 + stats.powerLanded * 2;
+    const defence = stats.parries * 0.6 + stats.slips * 0.3;
+    // Defence counts, but never more than what you earned with your hands: a round
+    // cannot be won by blocking alone.
+    return offence + Math.min(defence, offence);
   }
 
   private endRound(): void {

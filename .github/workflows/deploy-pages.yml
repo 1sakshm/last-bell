@@ -49,7 +49,46 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+
+  verify:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Find a Chromium for live play verification
+        run: |
+          for candidate in "$(command -v google-chrome)" "$(command -v chromium)" "$(command -v chromium-browser)" /opt/google/chrome/chrome; do
+            if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+              echo "CHROME_BIN=$candidate" >> "$GITHUB_ENV"
+              break
+            fi
+          done
+      - name: Verify the deployed site
+        env:
+          LIVE_URL: ${{ needs.deploy.outputs.page_url }}
+        run: |
+          # The CDN can serve the previous deployment for a moment; retry before failing.
+          for attempt in 1 2 3 4 5 6; do
+            if npm run verify:live -- "$LIVE_URL"; then
+              exit 0
+            fi
+            echo "live verification attempt $attempt failed; retrying in 20s"
+            sleep 20
+          done
+          echo "live verification failed after 6 attempts" >&2
+          exit 1

@@ -135,7 +135,7 @@ describe('Last Bell fight engine', () => {
     skipIntro(game);
     pacifyOpponent(game);
     closeDistance(game);
-    game.state.opponent.attack = { kind: 'cross', zone: 'head', elapsed: 0.14, connected: false, staminaScale: 1, power: false, startup: 0.16, active: 0.1, recovery: 0.3 };
+    game.state.opponent.attack = { kind: 'cross', zone: 'head', elapsed: 0.14, connected: false, staminaScale: 1, power: false, guardedAtLaunch: false, startup: 0.16, active: 0.1, recovery: 0.3 };
     const events = run(game, 0.2, () => ({ block: true }));
     expect(events.some((event) => event.type === 'parry' && event.target === 'player')).toBe(true);
     expect(game.state.player.health).toBe(100);
@@ -164,7 +164,7 @@ describe('Last Bell fight engine', () => {
     skipIntro(game);
     pacifyOpponent(game);
     closeDistance(game);
-    game.state.opponent.attack = { kind: 'cross', zone: 'head', elapsed: 0.1, connected: false, staminaScale: 1, power: false, startup: 0.16, active: 0.1, recovery: 0.3 };
+    game.state.opponent.attack = { kind: 'cross', zone: 'head', elapsed: 0.1, connected: false, staminaScale: 1, power: false, guardedAtLaunch: false, startup: 0.16, active: 0.1, recovery: 0.3 };
     const events = run(game, 0.15, () => ({ dodge: 1 }));
     const slip = events.find((event) => event.type === 'dodged');
     expect(slip && slip.type === 'dodged' && slip.perfect).toBe(true);
@@ -176,7 +176,7 @@ describe('Last Bell fight engine', () => {
     closeDistance(hookGame);
     hookGame.state.player.dodgeRemaining = 0.1;
     hookGame.state.player.dodgeElapsed = 0.25;
-    hookGame.state.opponent.attack = { kind: 'hook', zone: 'head', elapsed: 0.22, connected: false, staminaScale: 1, power: false, startup: 0.23, active: 0.12, recovery: 0.4 };
+    hookGame.state.opponent.attack = { kind: 'hook', zone: 'head', elapsed: 0.22, connected: false, staminaScale: 1, power: false, guardedAtLaunch: false, startup: 0.23, active: 0.12, recovery: 0.4 };
     const hookEvents = run(hookGame, 0.1);
     expect(hookEvents.some((event) => event.type === 'hit' && event.target === 'player')).toBe(true);
   });

@@ -130,25 +130,35 @@ async function boot(): Promise<void> {
   };
 
   let previous = performance.now();
+  let frameErrors = 0;
   const frame = (now: number) => {
-    const delta = Math.min(0.05, Math.max(0, (now - previous) / 1000));
-    previous = now;
-    input.pollGamepad(delta, ui.menuActive());
-    const command = combinedCommand();
-    if (!ui.menuActive() || game.state.phase === 'knockdown') game.commandPlayer(command);
-    else game.commandPlayer({});
-    game.update(delta);
-    for (const event of game.drainEvents()) {
-      renderer?.handleEvent(event);
-      ui.handleEvent(event);
-      sound.handle(event);
+    try {
+      const delta = Math.min(0.05, Math.max(0, (now - previous) / 1000));
+      previous = now;
+      input.pollGamepad(delta, ui.menuActive());
+      const command = combinedCommand();
+      if (!ui.menuActive() || game.state.phase === 'knockdown') game.commandPlayer(command);
+      else game.commandPlayer({});
+      game.update(delta);
+      for (const event of game.drainEvents()) {
+        renderer?.handleEvent(event);
+        ui.handleEvent(event);
+        sound.handle(event);
+      }
+      const phase = game.state.phase;
+      const fighting = phase === 'round' || phase === 'knockdown' || phase === 'intro';
+      sound.tick(game.state.paused ? 0 : delta, game.state.player.health, fighting && !game.state.paused);
+      sound.setMusicDuck(fighting);
+      ui.update(game.state, delta);
+    } catch (error) {
+      // A single bad frame must not end the session: the loop is always re-armed.
+      frameErrors += 1;
+      if (frameErrors === 1 || frameErrors % 120 === 0) {
+        console.error(`[loop] recovered from a frame error (${frameErrors} so far)`, error);
+      }
+    } finally {
+      requestAnimationFrame(frame);
     }
-    const phase = game.state.phase;
-    const fighting = phase === 'round' || phase === 'knockdown' || phase === 'intro';
-    sound.tick(game.state.paused ? 0 : delta, game.state.player.health, fighting && !game.state.paused);
-    sound.setMusicDuck(fighting);
-    ui.update(game.state, delta);
-    requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 

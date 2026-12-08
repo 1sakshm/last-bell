@@ -25,6 +25,14 @@ export const GAME_CONFIG = {
     // parkedGuardSeconds to reach full leak, parkedGuardChipScale the extra share.
     parkedGuardSeconds: 1.2,
     parkedGuardChipScale: 3.5,
+    // The leak follows guardLoad - how much of the recent past the guard has been up -
+    // rather than the current streak, so blinking the guard off for a single frame
+    // cannot wipe it. Drains this much per second while the guard is down: too slow
+    // for a blink to matter, fast enough to clear a guard only raised into punches.
+    guardLoadDecay: 2.5,
+    // The leak only starts draining once the guard has been down this long, so
+    // blinking it off for a frame does not recover it the way a real pause does.
+    guardDropGrace: 0.25,
     parryStun: 0.55,
     counterWindow: 0.75,
     recoverableShare: 0.45,
