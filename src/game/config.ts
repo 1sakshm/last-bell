@@ -12,7 +12,15 @@ export const GAME_CONFIG = {
     moveSpeed: 3.15,
     retreatSpeed: 2.65,
     staminaRegen: 15,
-    blockStaminaRegen: 7,
+    // A guard is work: holding it costs stamina faster than it recovers, so a
+    // held block drains out in roughly 25 seconds and is punishable.
+    blockStaminaRegen: 2,
+    blockHoldDrain: 6,
+    blockStaminaDamageScale: 0.85,
+    guardBreakStun: 0.4,
+    // A gassed fighter has to drop his guard to get his wind back: a guard held
+    // at zero stamina cannot recover, so the AI must not sit behind one.
+    guardStaminaFloor: 12,
     bodyRecoveryPenalty: 0.035,
     dodgeCost: 13,
     dodgeDuration: 0.3,
@@ -23,6 +31,8 @@ export const GAME_CONFIG = {
     knockdownHealth: 35,
     knockdownChance: 0.2,
     threeKnockdownTKO: true,
+    /** A punch pressed while busy still fires if the fighter frees up within this window. */
+    inputBufferSeconds: 0.6,
   },
   count: { interval: 0.82, firstCountDelay: 0.45, slowMoSeconds: 1.15, slowMoScale: 0.35 },
   impactFreezeSeconds: 0.045,

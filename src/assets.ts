@@ -22,7 +22,8 @@ export interface AssetBundle {
   models: Record<string, THREE.Group>;
   modelAssets: Record<string, ModelAsset>;
   textures: Record<string, THREE.Texture>;
-  audio: Record<string, string>;
+  /** The verified element is reused for playback, so each clip is fetched once. */
+  audio: Record<string, HTMLAudioElement>;
   loaded: string[];
   missing: string[];
 }
@@ -57,8 +58,7 @@ export async function loadAssets(onProgress?: (fraction: number, label: string) 
           texture.anisotropy = 4;
           bundle.textures[key] = texture;
         } else {
-          await verifyAudio(url);
-          bundle.audio[key] = url;
+          bundle.audio[key] = await verifyAudio(url);
         }
         bundle.loaded.push(id);
       } catch (error) {
@@ -77,7 +77,7 @@ export async function loadAssets(onProgress?: (fraction: number, label: string) 
   return bundle;
 }
 
-function verifyAudio(url: string): Promise<void> {
+function verifyAudio(url: string): Promise<HTMLAudioElement> {
   return new Promise((resolve, reject) => {
     const audio = new Audio();
     const timeout = window.setTimeout(() => finish(new Error(`Audio load timeout: ${url}`)), 20000);
@@ -86,8 +86,14 @@ function verifyAudio(url: string): Promise<void> {
       audio.removeEventListener('canplaythrough', ready);
       audio.removeEventListener('loadedmetadata', ready);
       audio.removeEventListener('error', failed);
-      audio.src = '';
-      if (error) reject(error); else resolve();
+      // Keep the loaded element on success: the SoundBank plays this one instead
+      // of creating a second element and downloading the same clip twice.
+      if (error) {
+        audio.src = '';
+        reject(error);
+      } else {
+        resolve(audio);
+      }
     };
     const ready = () => finish();
     const failed = () => finish(new Error(`Audio failed to decode: ${url}`));
@@ -109,8 +115,7 @@ export class SoundBank {
   readonly failures: string[] = [];
 
   constructor(bundle: AssetBundle) {
-    for (const [key, url] of Object.entries(bundle.audio)) {
-      const audio = new Audio(url);
+    for (const [key, audio] of Object.entries(bundle.audio)) {
       audio.preload = 'auto';
       audio.volume = this.volume;
       this.clips.set(key, audio);

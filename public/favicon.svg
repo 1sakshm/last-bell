@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Cornerman">
+  <rect width="64" height="64" rx="14" fill="#0a0d13" />
+  <path d="M32 11a13 13 0 0 0-13 13v10.4L15 42.5h34l-4-8.1V24a13 13 0 0 0-13-13Z" fill="#e5bd5a" />
+  <circle cx="32" cy="47.4" r="4.2" fill="#e5bd5a" />
+  <rect x="11" y="54" width="42" height="4" rx="2" fill="#1f70c1" />
+</svg>

@@ -29,8 +29,8 @@ CC-BY 3.0 requires attribution to the creator, the source, the license, and indi
 | Punching bag | `models/punching-bag.glb` | CC-BY 3.0 | Zsky, via Poly Pizza; normalized as a venue prop |
 | Speed bag | `models/speed-bag.glb` | CC-BY 3.0 | Glen Rickey, via Poly Pizza; normalized as a venue prop |
 | Static male fighter | `models/fighter-static.glb` | CC0 | mastjie, via Poly Pizza; optional static/reference fighter |
-| Canvas diffuse | `textures/ring-floor-canvas-diffuse.jpg` | CC0 | Poly Haven Hessian 230 — colormass / Rico Cilliers; resized to 512² and JPEG encoded |
-| Canvas normal | `textures/ring-floor-canvas-normal.jpg` | CC0 | Poly Haven Hessian 230 — colormass / Rico Cilliers; resized to 512² and JPEG encoded |
+| Canvas diffuse | `textures/ring-floor-canvas-diffuse.jpg` | CC0 | Poly Haven Hessian 230 — colormass / Rico Cilliers; resized to 1024x1018 and JPEG encoded |
+| Canvas normal | `textures/ring-floor-canvas-normal.jpg` | CC0 | Poly Haven Hessian 230 — colormass / Rico Cilliers; resized to 1024x1018 and JPEG encoded |
 | Vinyl diffuse | `textures/canvas-vinyl-diffuse.jpg` | CC0 | Poly Haven Fabric Leather 01 — Rob Tuytel; JPEG encoded |
 | Vinyl normal | `textures/canvas-vinyl-normal.jpg` | CC0 | Poly Haven Fabric Leather 01 — Rob Tuytel; JPEG encoded |
 | Concrete diffuse | `textures/venue-floor-concrete-diffuse.jpg` | CC0 | Poly Haven Concrete Floor Worn 001 — Dimitrios Savva / Rico Cilliers; JPEG encoded |

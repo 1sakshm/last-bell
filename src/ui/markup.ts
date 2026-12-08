@@ -22,7 +22,7 @@ export const UI_MARKUP = `
       <div class="cm-fighter-heading"><strong data-ref="opponentName">ROOKIE</strong><span class="cm-corner">RED CORNER</span></div>
       <div class="cm-meter cm-health"><i data-ref="opponentHealth"></i></div>
       <div class="cm-meter cm-stamina"><i data-ref="opponentStamina"></i></div>
-      <div class="cm-meter-label"><span>STAMINA</span><span>HEALTH</span></div>
+      <div class="cm-meter-label"><span>HEALTH</span><span>STAMINA</span></div>
     </div>
   </section>
 

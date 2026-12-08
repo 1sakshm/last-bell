@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { AssetBundle, ModelAsset } from '../assets';
+import { cameraFov, computeCameraPose } from './camera';
 import { GAME_CONFIG } from './config';
 import type { FightState, FighterState, GameEvent, GameRenderer } from './types';
 
@@ -86,24 +87,91 @@ export class BoxingRenderer implements GameRenderer {
     arenaFloor.position.y = this.assets.models.ring ? -1.5 : -0.55;
     arenaFloor.receiveShadow = true;
     this.scene.add(arenaFloor);
-    const crowdGeometry = new THREE.SphereGeometry(0.17, 6, 5);
-    const crowdMaterial = new THREE.MeshStandardMaterial({ color: 0x313743, roughness: 1 });
-    const crowd = new THREE.InstancedMesh(crowdGeometry, crowdMaterial, 120);
-    const transform = new THREE.Object3D();
-    for (let index = 0; index < 120; index += 1) {
-      const side = index % 4;
-      const along = ((index * 0.618033) % 1) * 21 - 10.5;
-      const row = 7 + Math.floor(index / 40) * 1.15;
-      transform.position.set(side < 2 ? along : (side === 2 ? -row : row), 0.6 + Math.floor(index / 40) * 0.5, side >= 2 ? -row : row);
-      transform.position.y = 0.6 + Math.floor(index / 40) * 0.5;
-      transform.scale.setScalar(0.8 + (index % 5) * 0.08);
-      transform.updateMatrix();
-      crowd.setMatrixAt(index, transform.matrix);
-    }
-    this.scene.add(crowd);
+    this.addCrowd(arenaFloor.position.y);
     this.addVenueProp('punchingBag', 1.8, new THREE.Vector3(-7.2, arenaFloor.position.y, -2.5));
     this.addVenueProp('speedBag', 0.55, new THREE.Vector3(7.1, arenaFloor.position.y + 1.5, -2.8));
     this.addVenueProp('fighterStatic', 1.8, new THREE.Vector3(7.4, arenaFloor.position.y, 3.4));
+  }
+
+  /**
+   * Stepped bleachers with an instanced crowd, so the audience reads as seated
+   * people on stands instead of dark spheres floating at rope height.
+   */
+  private addCrowd(floorY: number): void {
+    const stands = new THREE.Group();
+    const stepMaterial = new THREE.MeshStandardMaterial({ color: 0x1a2030, roughness: 0.95 });
+    const rowDepth = 1.5;
+    const rowRise = 0.58;
+    const innerX = 9.4;
+    const innerZ = 8.2;
+    const rows = 5;
+    const seats: Array<{ x: number; y: number; z: number; color: number; scale: number }> = [];
+    const palette = [0x232936, 0x2e3444, 0x38302b, 0x3f363a, 0x212d2d, 0x453930, 0x2b323d, 0x342c34];
+    for (let row = 0; row < rows; row += 1) {
+      const base = floorY + rowRise * row;
+      const top = base + rowRise;
+      const halfX = innerX + row * rowDepth;
+      const halfZ = innerZ + row * rowDepth;
+      const blocks: Array<[number, number, number, number]> = [
+        [0, -(halfZ + rowDepth / 2), (halfX + rowDepth) * 2, rowDepth],
+        [0, halfZ + rowDepth / 2, (halfX + rowDepth) * 2, rowDepth],
+        [-(halfX + rowDepth / 2), 0, rowDepth, (halfZ + rowDepth) * 2],
+        [halfX + rowDepth / 2, 0, rowDepth, (halfZ + rowDepth) * 2],
+      ];
+      for (const [cx, cz, sizeX, sizeZ] of blocks) {
+        const step = new THREE.Mesh(new THREE.BoxGeometry(sizeX, rowRise + 0.02, sizeZ), stepMaterial);
+        step.position.set(cx, base + rowRise / 2, cz);
+        step.receiveShadow = true;
+        stands.add(step);
+      }
+      const seatY = top + 0.44;
+      const spanX = halfX - 1.1;
+      const spanZ = halfZ - 1.1;
+      const along = Math.max(6, Math.round((spanX * 2) / 0.8));
+      for (let line = 0; line < 2; line += 1) {
+        const inset = 0.55 + line * 0.62;
+        const depthX = halfX + inset;
+        const depthZ = halfZ + inset;
+        for (let index = 0; index < along; index += 1) {
+          const t = along === 1 ? 0 : (index / (along - 1)) * 2 - 1;
+          const x = t * spanX;
+          const z = t * spanZ;
+          const shade = 0.86 + ((index * 37 + line * 11 + row * 7) % 5) * 0.06;
+          seats.push({ x, y: seatY, z: -depthZ, color: palette[(index + row * 3 + line) % palette.length], scale: shade });
+          seats.push({ x, y: seatY, z: depthZ, color: palette[(index + row * 3 + line + 2) % palette.length], scale: shade });
+          seats.push({ x: -depthX, y: seatY, z, color: palette[(index + row * 5 + line + 1) % palette.length], scale: shade });
+          seats.push({ x: depthX, y: seatY, z, color: palette[(index + row * 5 + line + 3) % palette.length], scale: shade });
+        }
+      }
+    }
+    const count = seats.length;
+    const bodies = new THREE.InstancedMesh(
+      new THREE.CapsuleGeometry(0.17, 0.46, 3, 6),
+      new THREE.MeshStandardMaterial({ roughness: 1 }),
+      count,
+    );
+    const heads = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.125, 8, 6),
+      new THREE.MeshStandardMaterial({ roughness: 1 }),
+      count,
+    );
+    const transform = new THREE.Object3D();
+    const color = new THREE.Color();
+    for (let index = 0; index < count; index += 1) {
+      const seat = seats[index];
+      transform.position.set(seat.x, seat.y + 0.4 * seat.scale, seat.z);
+      transform.updateMatrix();
+      bodies.setMatrixAt(index, transform.matrix);
+      bodies.setColorAt(index, color.setHex(seat.color));
+      transform.position.y = seat.y + 0.76 * seat.scale;
+      transform.updateMatrix();
+      heads.setMatrixAt(index, transform.matrix);
+      heads.setColorAt(index, color.setHex(seat.color).multiplyScalar(1.35));
+    }
+    bodies.instanceMatrix.needsUpdate = true;
+    heads.instanceMatrix.needsUpdate = true;
+    stands.add(bodies, heads);
+    this.scene.add(stands);
   }
 
   private addVenueProp(key: string, height: number, position: THREE.Vector3): void {
@@ -422,22 +490,10 @@ export class BoxingRenderer implements GameRenderer {
     this.visualTime += frameDelta;
     this.updateFighter(this.rigs.player, state.player, state, frameDelta);
     this.updateFighter(this.rigs.opponent, state.opponent, state, frameDelta);
-    const player = state.player.position;
-    const opponent = state.opponent.position;
-    const dx = opponent.x - player.x;
-    const dz = opponent.z - player.z;
-    const magnitude = Math.hypot(dx, dz) || 1;
-    const fx = dx / magnitude;
-    const fz = dz / magnitude;
-    const chaseDistance = this.camera.aspect < 1 ? 6.6 : 5.8;
-    const shoulder = this.camera.aspect < 1 ? 1.15 : 1.8;
-    const desired = new THREE.Vector3(player.x - fx * chaseDistance + fz * shoulder, 3.45, player.z - fz * chaseDistance - fx * shoulder);
-    const desiredLook = new THREE.Vector3(player.x * 0.2 + opponent.x * 0.8, 1.25, player.z * 0.2 + opponent.z * 0.8);
-    if (state.knockedDown) {
-      const downed = state[state.knockedDown].position;
-      desiredLook.set(downed.x, 0.65, downed.z);
-    }
-    const smoothing = 1 - Math.exp(-delta * 7);
+    const pose = computeCameraPose(state.player.position, state.opponent.position, this.camera.aspect, state.knockedDown ? 0.9 : undefined);
+    const desired = new THREE.Vector3(pose.position.x, pose.position.y, pose.position.z);
+    const desiredLook = new THREE.Vector3(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
+    const smoothing = 1 - Math.exp(-delta * 6);
     this.cameraTarget.lerp(desired, smoothing);
     this.lookTarget.lerp(desiredLook, smoothing);
     if (this.cameraTarget.lengthSq() < 0.01) this.cameraTarget.copy(desired);
@@ -463,6 +519,7 @@ export class BoxingRenderer implements GameRenderer {
   resize(width: number, height: number): void {
     const safeHeight = Math.max(1, height);
     this.camera.aspect = Math.max(1, width) / safeHeight;
+    this.camera.fov = cameraFov(this.camera.aspect);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(Math.max(1, width), safeHeight, false);
   }

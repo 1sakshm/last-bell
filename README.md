@@ -40,7 +40,8 @@ On touch devices, use the directional pad for movement and the on-screen JAB, CR
 
 - Three 90-second rounds with 12-second corner breaks. Round length, break length, and all combat tuning live in `src/game/config.ts`.
 - Head punches deal more health damage. Body punches also drain stamina; accumulated body damage reduces stamina regeneration.
-- Blocking reduces incoming health damage but absorbs stamina. Punching while tired reduces power. Weaves cost stamina and have a cooldown.
+- Blocking reduces incoming health damage but absorbs stamina. Holding a guard costs more stamina than it recovers, so a held guard drains dry in about 25 seconds; a guard that reaches zero breaks, stunning the fighter for a moment and leaving them open until they release the block and recover. Punching while tired reduces power. Weaves cost stamina and have a cooldown.
+- A punch pressed during another punch's recovery is buffered for 0.6 seconds and fires as soon as the fighter is free.
 - Landing while the opponent is in a punch animation earns a counter-hit damage bonus.
 - Heavy blows against a hurt fighter can cause a nonfatal knockdown. The referee counts and the fighter rises between six and eight. Three knockdowns in one fight trigger a TKO.
 - Zero health causes a knockdown with no rise; a ten count is a KO. Knockdowns include slow motion, and clean impacts add a short freeze and camera shake.
@@ -58,7 +59,7 @@ All tiers close distance, circle, retreat when tired, block or weave in response
 
 ## Assets and licenses
 
-`src/assets.ts` reads `assets/manifest.json` beneath Vite's base at runtime. The complete local package contains **26 files: 9 models, 5 textures, and 12 sounds**, totaling **9,484,494 bytes** (about 9.49 MB, excluding store captures).
+`src/assets.ts` reads `assets/manifest.json` beneath Vite's base at runtime. The complete local package contains **26 files: 9 models, 5 textures, and 12 sounds**, totaling **9,644,611 bytes** (about 9.64 MB), as reported by `npm run verify:build`.
 
 - Models: `boxer`, `opponent`, `ring`, `gloves`, `boxerKenney`, `opponentKenney`, `punchingBag`, `speedBag`, `fighterStatic`
 - Textures: `ringFloor`, `ringFloorNormal`, `canvas`, `canvasNormal`, `venueFloor`
@@ -111,7 +112,7 @@ The Vitest suite injects a stub renderer into the real `FightGame` loop and veri
 
 The decision fixture resets fighter health each tick to prevent an early stoppage; commands, AI, hit detection, statistics, timers, and scoring are not mocked.
 
-Browser verification also covers actual WebGL rendering, model/clip loading, glove attachment, desktop keyboard input, coarse-pointer touch input, pause/settings/credits, looping audio and effects, a real knockdown/ten-count KO, an accelerated authoritative three-round decision, and rematch reset. The accelerated decision advances the real engine timers and scoring; it is not represented as a real-time 270-second manual playthrough. Final screenshots are in `public/store/captures/`.
+Browser verification also covers actual WebGL rendering, model/clip loading, glove attachment, desktop keyboard input, coarse-pointer touch input, pause/settings/credits, looping audio and effects, a real knockdown/ten-count KO, an accelerated authoritative three-round decision, and rematch reset. The accelerated decision advances the real engine timers and scoring; it is not represented as a real-time 270-second manual playthrough. `tests/regression.test.ts` and `tests/camera.test.ts` additionally cover knockdowns through a held guard, guard breakability, punch buffering, camera framing at every range, HUD label order, and fight copy.
 
 ## GitHub Pages publication
 
@@ -141,13 +142,14 @@ npm run verify:live -- http://127.0.0.1:4175/last-bell/
 ## Project map
 
 - `src/game/Game.ts` — fixed-step fight state machine, combat, scoring, and AI
-- `src/game/Renderer.ts` — Three.js arena, skinned animation, attached gloves, chase camera, hit feedback
+- `src/game/Renderer.ts` — Three.js arena, skinned animation, attached gloves, camera application, hit feedback
 - `src/game/Input.ts` — keyboard and mouse controls
-- `src/game/Sound.ts` — local audio playback and diagnostics
 - `src/game/FallbackUI.ts` — independent playable fallback interface
 - `src/ui/` — full interface, styles, touch input, settings, credits, and results
-- `src/assets.ts` — manifest loading and independent visual/audio fallbacks
+- `src/assets.ts` — manifest loading, audio playback, and independent visual/audio fallbacks
 - `src/main.ts` — production composition, event wiring, shared input, and animation loop
+- `src/game/camera.ts` — ringside camera placement and field of view
+- `src/game/config.ts` — all combat, round, and difficulty tuning
 - `tests/game.test.ts` — renderer-stubbed real-game-loop coverage
-- `public/store/captures/` — unmodified desktop/mobile browser evidence
+- `tests/regression.test.ts`, `tests/camera.test.ts` — fixed-defect regression coverage
 - `docs/market/STORE.md`, `docs/market/ROADMAP.md`, `landing/LANDING.md` — preserved pre-launch material using the reversible working title “Last Bell”; review their claims before publication

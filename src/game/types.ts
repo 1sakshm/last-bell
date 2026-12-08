@@ -70,6 +70,7 @@ export type GameEvent =
   | { type: 'punch'; fighter: FighterId; kind: AttackKind; zone: HitZone }
   | { type: 'hit'; fighter: FighterId; target: FighterId; kind: AttackKind; zone: HitZone; damage: number; counter: boolean; combo: number }
   | { type: 'blocked'; fighter: FighterId; target: FighterId; damage: number }
+  | { type: 'guard-break'; fighter: FighterId }
   | { type: 'dodged'; fighter: FighterId; target: FighterId }
   | { type: 'whiff'; fighter: FighterId; kind: AttackKind }
   | { type: 'knockdown'; fighter: FighterId }
