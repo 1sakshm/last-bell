@@ -51,7 +51,7 @@ Menus work with arrows, `Enter`, `Esc`, mouse or gamepad. On touch devices an on
 ## How fights work
 
 - **Punches.** Each punch has its own startup, reach, damage, stamina cost and recovery. Jabs are quick, crosses are strong, hooks hit hard at short range and *catch slips*, and uppercuts work up close and *split a high guard*. Press the next punch during recovery and it is buffered into a combo.
-- **Defence.** Holding the guard reduces damage to chip but drains stamina. Raising it *just* before impact is a **parry**: no damage, the attacker is stunned, and you get a counter window. A late **perfect slip** also opens a counter window.
+- **Defence.** Holding the guard reduces damage to chip but drains stamina, and the longer you leave it parked the more leaks through it: blocking a barrage costs health, so a guard you *time* beats a guard you hold. Raising it *just* before impact is a **parry**: no damage, the attacker is stunned, and you get a counter window. A late **perfect slip** also opens a counter window.
 - **Tells.** Opponent gloves glow orange while a heavy shot loads and red for a Haymaker. Tougher opponents telegraph less.
 - **Momentum and the Haymaker.** Clean hits, counters, parries and perfect slips fill a gold meter. When it is full, `F` throws a slow, devastating Haymaker that breaks guards and can drop a hurt fighter.
 - **Damage and recovery.** Part of every hit is recoverable damage (the striped part of the health bar). It heals back if you stay out of trouble, and partly between rounds. Taking a burst of damage leaves you **rocked**: slow, with a weak guard. Body shots drain stamina and slow its recovery for the rest of the fight.
@@ -79,6 +79,7 @@ Menus work with arrows, `Enter`, `Esc`, mouse or gamepad. On touch devices an on
 - `src/game/Input.ts`: keyboard, mouse and gamepad
 - `src/ui/`: menus, HUD, corner screen, results, settings, career progress, styles
 - `tests/game.test.ts`: renderer-stubbed engine tests (rounds and decisions, KO count, mash-to-rise, TKO, parry, chip damage, perfect slips, Haymaker, input buffering, recovery, training, and every roster fight running to a finish)
+- `tests/guard.test.ts`: guard balance tests (a parked guard leaks more than a timed one, a fighter who only ever holds block gets stopped, a timed guard still holds up)
 
 In `npm run dev`, `window.__lastbell` exposes `game`, `assets`, `sound`, `renderer` and `animations` for debugging. It is not exposed in production builds.
 

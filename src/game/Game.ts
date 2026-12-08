@@ -482,7 +482,12 @@ export class FightGame {
 
     if (guardUp) {
       const guardBreak = attack.power || (attack.kind === 'uppercut' && target.stamina < 30);
-      const chip = attack.power ? 0.6 : target.rockedRemaining > 0 ? tuning.chip * 1.8 : tuning.chip;
+      // A guard parked up is a losing trade: the longer it has been held, the more
+      // leaks through it. Tapping the guard into a punch (or parrying it) is not
+      // penalised, so timing your defence still beats leaning on it.
+      const parked = clamp(target.blockHeld / f.parkedGuardSeconds, 0, 1);
+      const chipBase = attack.power ? 0.6 : target.rockedRemaining > 0 ? tuning.chip * 1.8 : tuning.chip;
+      const chip = chipBase * (1 + f.parkedGuardChipScale * parked);
       const blockedDamage = Math.min(target.health, damage * chip);
       target.health = Math.max(0, target.health - blockedDamage);
       target.recoverable = Math.min(f.maxHealth - target.health, target.recoverable + blockedDamage * 0.8);

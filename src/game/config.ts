@@ -21,6 +21,10 @@ export const GAME_CONFIG = {
     comboWindow: 1.1,
     counterMultiplier: 1.4,
     parryWindow: 0.15,
+    // A guard that is held up (rather than raised into a punch) leaks damage:
+    // parkedGuardSeconds to reach full leak, parkedGuardChipScale the extra share.
+    parkedGuardSeconds: 1.2,
+    parkedGuardChipScale: 3.5,
     parryStun: 0.55,
     counterWindow: 0.75,
     recoverableShare: 0.45,
